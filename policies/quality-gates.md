@@ -107,6 +107,8 @@ If G1 fails, the request returns to `planned` state. The agent revises the desig
 | Error handling | Appropriate error handling and logging | All failure paths handled; errors logged with context |
 | Idempotency | Code is safely re-runnable | Merge/upsert patterns used; no destructive overwrite without guard |
 | Naming compliance | All code artifacts follow naming standards | Full compliance with `/policies/naming-standards.md` |
+| Contract validation | Pre-transformation contract validation is implemented | All Silver/Gold notebooks include contract validation step per `/policies/data-contracts-and-drift.md` Section 5.0 |
+| Surrogate key compliance | Surrogate keys use bigint, not hash | Per `/policies/surrogate-key-strategy.md` — hash columns used only for change detection |
 
 ### 5.2 Approval
 
@@ -137,6 +139,8 @@ If G2 fails, the agent fixes the identified issues and re-submits. The request r
 | Referential integrity | Foreign key relationships are valid | Zero orphan records in dimension references |
 | Uniqueness | Primary keys and natural keys are unique | Zero duplicate keys |
 | Range validation | Numeric and date values within expected ranges | Zero out-of-range values or documented exceptions |
+| Contract compliance | Data conforms to active data contract | Contract validation result is `pass` or `pass_with_warnings` per `/schemas/contract-validation-result.schema.yaml` |
+| Surrogate key integrity | Dimension surrogate keys are unique bigint; unknown member present | Per `/policies/surrogate-key-strategy.md` R1, R5 |
 
 ### 6.2 Approval
 
@@ -195,6 +199,11 @@ If G4 fails, the agent updates documentation and re-submits. The request remains
 | Open assumptions | No active high-impact assumptions remain | All high-impact assumptions resolved |
 | Open clarifications | No pending clarification requests | All clarifications answered or withdrawn |
 | Quality evidence | Evidence from all prior gates is complete | G0-G4 evidence records present and passing |
+| Metadata completeness | All 14 control metadata domains written to | Per `/policies/control-metadata-lakehouse.md` Section 8.5 |
+| Execution logs complete | Every notebook/pipeline run has a journal entry | `journal_` records match artifact count |
+| Decision audit trail | All AI/operator decisions logged | `ai_` records for all non-trivial decisions |
+| Lineage graph complete | Full dependency graph validated | Per `/policies/control-metadata-lakehouse.md` Section 8.4 |
+| Contract validations logged | All pre-Silver/Gold validations recorded | `journal_contract_validations` records exist |
 
 ### 8.2 Approval
 
@@ -282,4 +291,5 @@ All gate evidence follows this structure:
 
 | Version | Date | Change |
 |---------|------|--------|
+| 1.1.0 | 2026-03-25 | v3.3.2: Added contract validation and SK compliance to G2; contract compliance and SK integrity to G3; metadata completeness, execution logs, decision audit, lineage, and contract validation checks to G5 |
 | 1.0.0 | 2026-03-24 | Initial release |

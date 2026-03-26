@@ -1,0 +1,246 @@
+# Source-to-Target Mappings: Silver -> Gold
+# Customer: Demo Sales Corp (cust-demo-001)
+# Generated: 2026-03-25
+
+mapping_version: "1.0.0"
+source_layer: silver
+target_layer: gold
+silver_lakehouse: "lh_demo_silver"
+gold_lakehouse: "lh_demo_gold"
+
+# ============================================================================
+# FACT TABLE CONSTRUCTION
+# ============================================================================
+
+fact_tables:
+
+  - name: fact_sales
+    grain: "One row per order line item (order_id + line_number)"
+    grain_columns: [order_id, line_number]
+
+    source_tables:
+      primary: "silver_order_lines"
+      joins:
+        - table: "silver_order_headers"
+          join_type: inner
+          on: "silver_order_lines.order_id = silver_order_headers.order_id"
+          columns_used: [order_date, customer_id, store_id, employee_id, order_status]
+
+    dimension_key_lookups:
+      - natural_key: order_date
+        target_key: date_key
+        dimension: dim_date
+        lookup_logic: "cast(date_format(order_date, 'yyyyMMdd') as int)"
+        default_value: 19000101
+
+      - natural_key: customer_id
+        target_key: customer_key
+        dimension: dim_customer
+        lookup_logic: "join dim_customer on customer_id where _is_current = true"
+        default_value: "-1"
+
+      - natural_key: product_id
+        target_key: product_key
+        dimension: dim_product
+        lookup_logic: "join dim_product on product_id where _is_current = true"
+        default_value: "-1"
+
+      - natural_key: store_id
+        target_key: store_key
+        dimension: dim_store
+        lookup_logic: "join dim_store on store_id where _is_current = true"
+        default_value: "-1"
+
+      - natural_key: employee_id
+        target_key: employee_key
+        dimension: dim_employee
+        lookup_logic: "join dim_employee on employee_id where _is_current = true"
+        default_value: "-1"
+
+    degenerate_dimensions:
+      - { source: order_id,    target: order_number, data_type: "string" }
+      - { source: line_number, target: line_number,  data_type: "int" }
+
+    measures:
+      - name: quantity
+        source: "silver_order_lines.quantity"
+        transform: "passthrough"
+        data_type: "int"
+
+      - name: unit_price
+        source: "silver_order_lines.unit_price"
+        transform: "passthrough"
+        data_type: "decimal(18,4)"
+
+      - name: discount_amount
+        source: "derived"
+        transform: "quantity * unit_price * coalesce(discount_pct, 0)"
+        data_type: "decimal(18,4)"
+
+      - name: net_amount
+        source: "derived"
+        transform: "(quantity * unit_price) - discount_amount"
+        data_type: "decimal(18,4)"
+
+      - name: tax_amount
+        source: "silver_order_lines.tax_amount"
+        transform: "coalesce(0.0)"
+        data_type: "decimal(18,4)"
+
+      - name: gross_amount
+        source: "derived"
+        transform: "net_amount + tax_amount"
+        data_type: "decimal(18,4)"
+
+    audit_columns:
+      - { name: _loaded_at,       derive: "run_timestamp",  data_type: "timestamp" }
+      - { name: _load_batch_id,   derive: "uuid()",         data_type: "string" }
+
+# ============================================================================
+# DIMENSION TABLE CONSTRUCTION
+# ============================================================================
+
+dimension_tables:
+
+  # ------------------------------------------------------------------
+  # dim_date — conformed, generated (not mapped from silver)
+  # ------------------------------------------------------------------
+  - name: dim_date
+    scd_type: 0
+    source: "generated"
+    generation_spec: "/templates/models/dim_date.yaml"
+    surrogate_key: date_key
+    surrogate_key_format: "YYYYMMDD integer"
+    conformed: true
+    shared_across: [fact_sales]
+    notes: "Generated via nb_gold_dim_date_generate.py; range 2016-01-01 to 2029-12-31"
+
+  # ------------------------------------------------------------------
+  # dim_customer — SCD2 from silver
+  # ------------------------------------------------------------------
+  - name: dim_customer
+    scd_type: 2
+    source_table: "silver_customers_scd2"
+    surrogate_key: customer_key
+    natural_key: customer_id
+    conformed: true
+    shared_across: [fact_sales]
+
+    # Surrogate key generated at gold layer as bigint via row_number() — per /policies/surrogate-key-strategy.md
+    column_mappings:
+      # customer_key is generated at gold layer, not mapped from silver
+      # - { source: N/A, target: customer_key, transform: "row_number().cast(bigint)", data_type: "bigint" }
+      - { source: customer_id,     target: customer_id,   transform: "passthrough",       data_type: "string" }
+      - { source: customer_name,   target: customer_name, transform: "passthrough",       data_type: "string" }
+      - { source: email,           target: email,         transform: "passthrough",       data_type: "string" }
+      - { source: segment,         target: segment,       transform: "passthrough",       data_type: "string" }
+      - { source: region,          target: region,        transform: "passthrough",       data_type: "string" }
+      - { source: city,            target: city,          transform: "passthrough",       data_type: "string" }
+      - { source: state,           target: state,         transform: "passthrough",       data_type: "string" }
+      - { source: country,         target: country,       transform: "passthrough",       data_type: "string" }
+      - { source: created_date,    target: created_date,  transform: "passthrough",       data_type: "date" }
+
+    scd2_columns:
+      - { source: _valid_from,  target: _valid_from,  data_type: "timestamp" }
+      - { source: _valid_to,    target: _valid_to,    data_type: "timestamp" }
+      - { source: _is_current,  target: _is_current,  data_type: "boolean" }
+
+    enrichments:
+      - { name: full_name,   derive: "customer_name (already full)", data_type: "string" }
+      - { name: country_code, derive: "upper(trim(country))",         data_type: "string" }
+
+    unknown_member:
+      surrogate_key: "-1"
+      defaults:
+        customer_id: "UNKNOWN"
+        customer_name: "Unknown Customer"
+        segment: "Unknown"
+        region: "Unknown"
+
+  # ------------------------------------------------------------------
+  # dim_product — SCD1 from silver
+  # ------------------------------------------------------------------
+  - name: dim_product
+    scd_type: 1
+    source_table: "silver_products"
+    surrogate_key: product_key
+    natural_key: product_id
+    conformed: true
+    shared_across: [fact_sales]
+
+    column_mappings:
+      - { source: product_id,      target: product_id,     transform: "passthrough",  data_type: "string" }
+      - { source: product_name,    target: product_name,   transform: "passthrough",  data_type: "string" }
+      - { source: category,        target: category,       transform: "passthrough",  data_type: "string" }
+      - { source: subcategory,     target: subcategory,    transform: "passthrough",  data_type: "string" }
+      - { source: brand,           target: brand,          transform: "passthrough",  data_type: "string" }
+      - { source: unit_cost,       target: unit_cost,      transform: "passthrough",  data_type: "decimal(18,4)" }
+      - { source: list_price,      target: list_price,     transform: "passthrough",  data_type: "decimal(18,4)" }
+      - { source: product_status,  target: product_status, transform: "passthrough",  data_type: "string" }
+
+    surrogate_key_generation: "bigint via row_number() ordered by product_id — per /policies/surrogate-key-strategy.md R2"
+
+    unknown_member:
+      surrogate_key: "-1"
+      defaults:
+        product_id: "UNKNOWN"
+        product_name: "Unknown Product"
+        category: "Unknown"
+
+  # ------------------------------------------------------------------
+  # dim_store — SCD1 from silver
+  # ------------------------------------------------------------------
+  - name: dim_store
+    scd_type: 1
+    source_table: "silver_stores"
+    surrogate_key: store_key
+    natural_key: store_id
+    conformed: true
+    shared_across: [fact_sales]
+
+    column_mappings:
+      - { source: store_id,    target: store_id,    transform: "passthrough",  data_type: "string" }
+      - { source: store_name,  target: store_name,  transform: "passthrough",  data_type: "string" }
+      - { source: store_type,  target: store_type,  transform: "passthrough",  data_type: "string" }
+      - { source: address,     target: address,     transform: "passthrough",  data_type: "string" }
+      - { source: city,        target: city,        transform: "passthrough",  data_type: "string" }
+      - { source: state,       target: state,       transform: "passthrough",  data_type: "string" }
+      - { source: country,     target: country,     transform: "passthrough",  data_type: "string" }
+      - { source: region,      target: region,      transform: "passthrough",  data_type: "string" }
+      - { source: open_date,   target: open_date,   transform: "passthrough",  data_type: "date" }
+
+    surrogate_key_generation: "bigint via row_number() ordered by store_id — per /policies/surrogate-key-strategy.md R2"
+
+    unknown_member:
+      surrogate_key: "-1"
+      defaults:
+        store_id: "UNKNOWN"
+        store_name: "Unknown Store"
+
+  # ------------------------------------------------------------------
+  # dim_employee — SCD1 from silver
+  # ------------------------------------------------------------------
+  - name: dim_employee
+    scd_type: 1
+    source_table: "silver_employees"
+    surrogate_key: employee_key
+    natural_key: employee_id
+    conformed: true
+    shared_across: [fact_sales]
+
+    column_mappings:
+      - { source: employee_id,      target: employee_id,      transform: "passthrough",  data_type: "string" }
+      - { source: employee_name,    target: employee_name,    transform: "passthrough",  data_type: "string" }
+      - { source: role,             target: role,             transform: "passthrough",  data_type: "string" }
+      - { source: department,       target: department,       transform: "passthrough",  data_type: "string" }
+      - { source: hire_date,        target: hire_date,        transform: "passthrough",  data_type: "date" }
+      - { source: manager_id,       target: manager_id,       transform: "passthrough",  data_type: "string" }
+      - { source: employee_status,  target: employee_status,  transform: "passthrough",  data_type: "string" }
+
+    surrogate_key_generation: "bigint via row_number() ordered by employee_id — per /policies/surrogate-key-strategy.md R2"
+
+    unknown_member:
+      surrogate_key: "-1"
+      defaults:
+        employee_id: "UNKNOWN"
+        employee_name: "Unknown Employee"

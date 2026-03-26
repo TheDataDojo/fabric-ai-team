@@ -1,0 +1,155 @@
+# Source-to-Target Mappings: Bronze -> Silver
+# Customer: Demo Sales Corp (cust-demo-001)
+# Generated: 2026-03-25
+
+mapping_version: "1.0.0"
+source_layer: bronze
+target_layer: silver
+bronze_lakehouse: "lh_demo_bronze"
+silver_lakehouse: "lh_demo_silver"
+
+# ============================================================================
+# DIMENSION ENTITY MAPPINGS
+# ============================================================================
+
+entities:
+
+  # ------------------------------------------------------------------
+  # CUSTOMERS (SCD Type 2 -> silver_customers_scd2)
+  # ------------------------------------------------------------------
+  - source_table: "bronze_customers"
+    target_table: "silver_customers_scd2"
+    pattern: scd2
+    business_key: [customer_id]
+    tracked_columns: [segment, region, city, state, country]
+    overwrite_columns: [customer_name, email, phone]
+
+    column_mappings:
+      - { source: customer_id,    target: customer_id,    transform: "passthrough",                     data_type: "string" }
+      - { source: customer_name,  target: customer_name,  transform: "trim + title_case",               data_type: "string" }
+      - { source: email,          target: email,          transform: "lowercase + trim",                 data_type: "string" }
+      - { source: phone,          target: phone,          transform: "trim, null_default='UNKNOWN'",     data_type: "string" }
+      - { source: segment,        target: segment,        transform: "uppercase + trim",                 data_type: "string" }
+      - { source: region,         target: region,         transform: "trim, null_default='UNKNOWN'",     data_type: "string" }
+      - { source: city,           target: city,           transform: "trim, null_default='UNKNOWN'",     data_type: "string" }
+      - { source: state,          target: state,          transform: "trim, null_default='UNKNOWN'",     data_type: "string" }
+      - { source: country,        target: country,        transform: "uppercase + trim (ISO 3166-1)",    data_type: "string" }
+      - { source: created_date,   target: created_date,   transform: "cast to date",                     data_type: "date" }
+
+    added_columns:
+      # No surrogate key at silver layer — generated as bigint at gold layer per /policies/surrogate-key-strategy.md
+      - { name: _change_hash,        derive: "sha2(segment||region||city||state||country, 256)", data_type: "string" }
+      - { name: _valid_from,         derive: "run_timestamp",                         data_type: "timestamp" }
+      - { name: _valid_to,           derive: "lit('9999-12-31T23:59:59')",            data_type: "timestamp" }
+      - { name: _is_current,         derive: "lit(true)",                              data_type: "boolean" }
+
+  # ------------------------------------------------------------------
+  # PRODUCTS (SCD Type 1 -> silver_products)
+  # ------------------------------------------------------------------
+  - source_table: "bronze_products"
+    target_table: "silver_products"
+    pattern: standard_merge
+    business_key: [product_id]
+
+    column_mappings:
+      - { source: product_id,      target: product_id,     transform: "passthrough",                    data_type: "string" }
+      - { source: product_name,    target: product_name,   transform: "trim",                           data_type: "string" }
+      - { source: category,        target: category,       transform: "trim, null_default='Uncategorized'", data_type: "string" }
+      - { source: subcategory,     target: subcategory,    transform: "trim, null_default='Uncategorized'", data_type: "string" }
+      - { source: brand,           target: brand,          transform: "trim, null_default='Unknown'",   data_type: "string" }
+      - { source: unit_cost,       target: unit_cost,      transform: "coalesce(0.0)",                  data_type: "decimal(18,4)" }
+      - { source: list_price,      target: list_price,     transform: "coalesce(0.0)",                  data_type: "decimal(18,4)" }
+      - { source: product_status,  target: product_status, transform: "uppercase + trim",               data_type: "string" }
+
+    added_columns:
+      - { name: _transformation_version, derive: "lit('1.0.0')", data_type: "string" }
+      - { name: _transformed_at,         derive: "run_timestamp", data_type: "timestamp" }
+
+  # ------------------------------------------------------------------
+  # STORES (SCD Type 1 -> silver_stores)
+  # ------------------------------------------------------------------
+  - source_table: "bronze_stores"
+    target_table: "silver_stores"
+    pattern: standard_merge
+    business_key: [store_id]
+
+    column_mappings:
+      - { source: store_id,     target: store_id,     transform: "passthrough",                  data_type: "string" }
+      - { source: store_name,   target: store_name,   transform: "trim",                         data_type: "string" }
+      - { source: store_type,   target: store_type,   transform: "uppercase + trim",              data_type: "string" }
+      - { source: address,      target: address,       transform: "trim, null_default='Unknown'", data_type: "string" }
+      - { source: city,         target: city,          transform: "trim, null_default='Unknown'",  data_type: "string" }
+      - { source: state,        target: state,         transform: "trim, null_default='Unknown'",  data_type: "string" }
+      - { source: country,      target: country,       transform: "uppercase + trim",              data_type: "string" }
+      - { source: region,       target: region,        transform: "trim, null_default='Unknown'",  data_type: "string" }
+      - { source: open_date,    target: open_date,     transform: "cast to date",                  data_type: "date" }
+
+    added_columns:
+      - { name: _transformation_version, derive: "lit('1.0.0')", data_type: "string" }
+      - { name: _transformed_at,         derive: "run_timestamp", data_type: "timestamp" }
+
+  # ------------------------------------------------------------------
+  # EMPLOYEES (SCD Type 1 -> silver_employees)
+  # ------------------------------------------------------------------
+  - source_table: "bronze_employees"
+    target_table: "silver_employees"
+    pattern: standard_merge
+    business_key: [employee_id]
+
+    column_mappings:
+      - { source: employee_id,      target: employee_id,      transform: "passthrough",                  data_type: "string" }
+      - { source: employee_name,    target: employee_name,    transform: "trim",                         data_type: "string" }
+      - { source: role,             target: role,             transform: "trim, null_default='Unknown'",  data_type: "string" }
+      - { source: department,       target: department,       transform: "trim, null_default='Unknown'",  data_type: "string" }
+      - { source: hire_date,        target: hire_date,        transform: "cast to date",                  data_type: "date" }
+      - { source: manager_id,       target: manager_id,       transform: "passthrough",                  data_type: "string" }
+      - { source: employee_status,  target: employee_status,  transform: "uppercase + trim",              data_type: "string" }
+
+    added_columns:
+      - { name: _transformation_version, derive: "lit('1.0.0')", data_type: "string" }
+      - { name: _transformed_at,         derive: "run_timestamp", data_type: "timestamp" }
+
+  # ------------------------------------------------------------------
+  # ORDER HEADERS (staging for fact join -> silver_order_headers)
+  # ------------------------------------------------------------------
+  - source_table: "bronze_order_headers"
+    target_table: "silver_order_headers"
+    pattern: standard_merge
+    business_key: [order_id]
+
+    column_mappings:
+      - { source: order_id,      target: order_id,      transform: "passthrough",     data_type: "string" }
+      - { source: order_date,    target: order_date,     transform: "cast to date",     data_type: "date" }
+      - { source: customer_id,   target: customer_id,    transform: "passthrough",     data_type: "string" }
+      - { source: store_id,      target: store_id,       transform: "passthrough",     data_type: "string" }
+      - { source: employee_id,   target: employee_id,    transform: "passthrough",     data_type: "string" }
+      - { source: order_status,  target: order_status,   transform: "uppercase",        data_type: "string" }
+      - { source: created_date,  target: created_date,   transform: "cast to timestamp", data_type: "timestamp" }
+      - { source: modified_date, target: modified_date,  transform: "cast to timestamp", data_type: "timestamp" }
+
+    added_columns:
+      - { name: _transformation_version, derive: "lit('1.0.0')", data_type: "string" }
+      - { name: _transformed_at,         derive: "run_timestamp", data_type: "timestamp" }
+
+  # ------------------------------------------------------------------
+  # ORDER LINES (staging for fact join -> silver_order_lines)
+  # ------------------------------------------------------------------
+  - source_table: "bronze_order_lines"
+    target_table: "silver_order_lines"
+    pattern: standard_merge
+    business_key: [order_id, line_number]
+
+    column_mappings:
+      - { source: order_id,      target: order_id,       transform: "passthrough",      data_type: "string" }
+      - { source: line_number,   target: line_number,    transform: "passthrough",      data_type: "int" }
+      - { source: product_id,    target: product_id,     transform: "passthrough",      data_type: "string" }
+      - { source: quantity,      target: quantity,        transform: "coalesce(0)",      data_type: "int" }
+      - { source: unit_price,    target: unit_price,      transform: "coalesce(0.0)",    data_type: "decimal(18,4)" }
+      - { source: discount_pct,  target: discount_pct,    transform: "coalesce(0.0)",    data_type: "decimal(5,4)" }
+      - { source: tax_amount,    target: tax_amount,      transform: "coalesce(0.0)",    data_type: "decimal(18,4)" }
+      - { source: created_date,  target: created_date,    transform: "cast to timestamp", data_type: "timestamp" }
+      - { source: modified_date, target: modified_date,   transform: "cast to timestamp", data_type: "timestamp" }
+
+    added_columns:
+      - { name: _transformation_version, derive: "lit('1.0.0')", data_type: "string" }
+      - { name: _transformed_at,         derive: "run_timestamp", data_type: "timestamp" }

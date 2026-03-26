@@ -127,6 +127,53 @@ fields:
         description: ISO-8601 date when the contract expires and must be re-validated.
         example: "2027-03-25"
 
+  validation_point:
+    type: string
+    required: true
+    description: Where in the pipeline this contract is enforced.
+    enum:
+      - pre_bronze
+      - pre_silver
+      - pre_gold
+      - post_load
+    example: "pre_silver"
+
+  failure_behavior:
+    type: object
+    required: true
+    description: How validation failures are handled per /policies/data-contracts-and-drift.md Section 5.0.2.
+    fields:
+      additive_non_breaking:
+        type: string
+        required: true
+        description: Behaviour for additive non-breaking drift.
+        enum: [flag, quarantine, reject]
+        example: "flag"
+      modification_non_breaking:
+        type: string
+        required: true
+        description: Behaviour for non-breaking modifications.
+        enum: [flag, quarantine, reject]
+        example: "flag"
+      modification_breaking:
+        type: string
+        required: true
+        description: Behaviour for breaking modifications.
+        enum: [flag, quarantine, reject]
+        example: "reject"
+      destructive_breaking:
+        type: string
+        required: true
+        description: Behaviour for destructive breaking changes.
+        enum: [flag, quarantine, reject]
+        example: "reject"
+      volume_out_of_range:
+        type: string
+        required: true
+        description: Behaviour when volume is outside expected range.
+        enum: [flag, quarantine, reject]
+        example: "quarantine"
+
   version:
     type: string
     required: true
@@ -140,6 +187,7 @@ fields:
     enum:
       - draft
       - active
+      - deprecated
       - expired
       - violated
     example: "active"

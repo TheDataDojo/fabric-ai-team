@@ -1,0 +1,211 @@
+# Contract Validation Result Schema
+# Records the outcome of a pre-transformation contract validation.
+schema_version: "1.0.0"
+schema_name: contract-validation-result
+description: >
+  Structured result of a data contract validation executed before Bronze-to-Silver
+  transformation. Captures schema comparison, volume checks, drift classification,
+  and the failure behaviour applied.
+
+fields:
+  validation_id:
+    type: string
+    required: true
+    description: Unique identifier for this validation event.
+    example: "CVR-demo-customers-20260325-001"
+
+  contract_id:
+    type: string
+    required: true
+    description: Reference to the data contract being validated against.
+    example: "dc_erp_silver_customers"
+
+  contract_version:
+    type: string
+    required: true
+    description: Semantic version of the contract used for validation.
+    example: "1.2.0"
+
+  entity_name:
+    type: string
+    required: true
+    description: Entity being validated.
+    example: "bronze_customers"
+
+  source_layer:
+    type: string
+    required: true
+    description: Layer of the incoming data.
+    enum: [bronze, silver, gold, external]
+    example: "bronze"
+
+  target_layer:
+    type: string
+    required: true
+    description: Layer the data will be written to after validation.
+    enum: [silver, gold]
+    example: "silver"
+
+  validation_timestamp:
+    type: string
+    required: true
+    description: ISO-8601 UTC timestamp of the validation execution.
+    example: "2026-03-25T10:00:00Z"
+
+  batch_id:
+    type: string
+    required: true
+    description: Batch identifier for lineage traceability.
+    example: "batch-20260325-abc123"
+
+  schema_checks:
+    type: object
+    required: true
+    description: Results of schema comparison against the contract.
+    fields:
+      columns_expected:
+        type: integer
+        required: true
+        description: Number of columns defined in the contract.
+        example: 10
+      columns_found:
+        type: integer
+        required: true
+        description: Number of columns present in the incoming data.
+        example: 11
+      columns_missing:
+        type: list
+        required: true
+        description: Columns defined in contract but absent from incoming data.
+        items:
+          type: string
+        example: []
+      columns_extra:
+        type: list
+        required: true
+        description: Columns present in data but not in contract.
+        items:
+          type: string
+        example: ["new_loyalty_tier"]
+      type_mismatches:
+        type: list
+        required: false
+        description: Columns with data type differences.
+        items:
+          column:
+            type: string
+          expected_type:
+            type: string
+          actual_type:
+            type: string
+        example: []
+
+  volume_checks:
+    type: object
+    required: true
+    description: Volume and freshness pre-checks.
+    fields:
+      row_count:
+        type: integer
+        required: true
+        description: Actual incoming row count.
+        example: 48500
+      expected_min:
+        type: integer
+        required: true
+        description: Minimum expected row count from contract.
+        example: 40000
+      expected_max:
+        type: integer
+        required: true
+        description: Maximum expected row count from contract.
+        example: 60000
+      within_range:
+        type: boolean
+        required: true
+        description: Whether row count falls within expected range.
+        example: true
+      data_freshness_hours:
+        type: number
+        required: false
+        description: Age of newest record in hours.
+        example: 2.5
+      freshness_sla_met:
+        type: boolean
+        required: false
+        description: Whether freshness SLA from contract is met.
+        example: true
+
+  drift_detected:
+    type: boolean
+    required: true
+    description: Whether any schema drift was detected.
+    example: true
+
+  drift_classification:
+    type: string
+    required: false
+    description: Classification of the most severe drift detected.
+    enum:
+      - none
+      - additive_non_breaking
+      - modification_non_breaking
+      - modification_breaking
+      - destructive_breaking
+    example: "additive_non_breaking"
+
+  failure_behaviour_applied:
+    type: string
+    required: true
+    description: The failure behaviour that was applied based on validation results.
+    enum:
+      - pass
+      - flag
+      - quarantine
+      - reject
+    example: "flag"
+
+  quarantine_table:
+    type: string
+    required: false
+    description: Fully qualified quarantine table name if data was quarantined.
+    example: "lh_demo_silver._quarantine_customers"
+
+  overall_result:
+    type: string
+    required: true
+    description: Overall validation outcome.
+    enum:
+      - pass
+      - pass_with_warnings
+      - quarantined
+      - rejected
+    example: "pass_with_warnings"
+
+  warnings:
+    type: list
+    required: false
+    description: Non-blocking warnings from validation.
+    items:
+      type: string
+    example: ["Extra column 'new_loyalty_tier' detected — quarantined for review"]
+
+  errors:
+    type: list
+    required: false
+    description: Blocking errors from validation.
+    items:
+      type: string
+    example: []
+
+  policy_reference:
+    type: string
+    required: true
+    description: Policy governing this validation.
+    example: "/policies/data-contracts-and-drift.md Section 5.0"
+
+  decision_trace_id:
+    type: string
+    required: false
+    description: Reference to the decision trace record if a non-trivial decision was made.
+    example: "DT-demo-customers-20260325-001"

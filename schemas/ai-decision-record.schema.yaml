@@ -80,6 +80,39 @@ fields:
     description: The decision outcome or selected option.
     example: "SCD Type 2 selected for dim_customer with hash-based change detection"
 
+  # Policy traceability fields — per /policies/policy-traceability.md
+  policy_ref:
+    type: string
+    required: true
+    description: >
+      Policy file path and section governing this decision.
+      Format: /policies/{file}.md Section {N}.
+    example: "/policies/surrogate-key-strategy.md Section 3.1"
+
+  rule_ref:
+    type: string
+    required: true
+    description: Specific rule ID or criterion from the referenced policy.
+    example: "R1: Surrogate keys MUST be bigint"
+
+  metadata_inputs:
+    type: list
+    required: true
+    description: >
+      Specific data points that informed the decision per /policies/policy-traceability.md
+      Section 5.1. MUST NOT be empty.
+    items:
+      type: string
+    example:
+      - "profile:bronze_customers.segment.change_rate=0.12"
+      - "policy:surrogate-key-strategy.md:R1"
+
+  decision_trace_id:
+    type: string
+    required: false
+    description: Reference to the full decision trace record if one exists.
+    example: "DT-customers-20260325-001"
+
   actor:
     type: string
     required: true
@@ -87,6 +120,7 @@ fields:
     enum:
       - system
       - operator
+      - ai_assisted
     example: "system"
 
   timestamp:

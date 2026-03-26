@@ -1,0 +1,119 @@
+# Decision Trace Schema
+# Structured record linking every decision to its governing policy, rule, and metadata inputs.
+schema_version: "1.0.0"
+schema_name: decision-trace
+description: >
+  Records a structured decision trace per /policies/policy-traceability.md.
+  Every major decision must include a policy reference, rule reference, and
+  the specific metadata inputs that informed it. Free-text justifications
+  without structured fields are not accepted.
+
+fields:
+  trace_id:
+    type: string
+    required: true
+    description: Unique identifier following pattern DT-{entity}-{date}-{seq}.
+    example: "DT-customers-20260325-001"
+
+  request_id:
+    type: string
+    required: true
+    description: Parent request identifier.
+    example: "REQ-demo-001"
+
+  step_id:
+    type: string
+    required: true
+    description: Workflow step where the decision was made.
+    example: "step-004-dimensional-modeling"
+
+  decision_type:
+    type: string
+    required: true
+    description: Category of decision per /policies/policy-traceability.md Section 4.
+    enum:
+      - scd_strategy_selection
+      - surrogate_key_generation
+      - impact_classification
+      - approval_decision
+      - contract_validation
+      - drift_classification
+      - naming_override
+      - execution_mode_selection
+      - tier_assignment
+      - pattern_selection
+      - grain_definition
+      - data_quality_threshold
+    example: "scd_strategy_selection"
+
+  decision_description:
+    type: string
+    required: true
+    description: Human-readable description of what was decided.
+    example: "Select SCD Type 2 for dim_customer to track segment and region changes over time"
+
+  outcome:
+    type: string
+    required: true
+    description: The selected option or result.
+    example: "SCD Type 2 with tracked columns [segment, region, city, state, country]"
+
+  policy_ref:
+    type: string
+    required: true
+    description: >
+      Policy file path and section governing this decision.
+      Format: /policies/{file}.md Section {N}.
+    example: "/policies/surrogate-key-strategy.md Section 3.1"
+
+  rule_ref:
+    type: string
+    required: true
+    description: >
+      Specific rule ID, criterion name, or threshold from the referenced policy.
+    example: "R1: Surrogate keys MUST be bigint"
+
+  metadata_inputs:
+    type: list
+    required: true
+    description: >
+      Specific data points that informed the decision. Must follow the format
+      defined in /policies/policy-traceability.md Section 5.1.
+      MUST NOT be empty.
+    items:
+      type: string
+    example:
+      - "profile:bronze_customers.segment.distinct_count=5"
+      - "profile:bronze_customers.region.change_rate=0.12"
+      - "policy:surrogate-key-strategy.md:R1"
+      - "contract:dc_erp_silver_customers.scd_strategy=type2"
+
+  confidence:
+    type: number
+    required: false
+    description: >
+      Confidence score (0.0-1.0) for AI-assisted decisions. Nullable for
+      deterministic or operator decisions.
+    example: 0.92
+
+  actor:
+    type: string
+    required: true
+    description: Who made or validated the decision.
+    enum:
+      - system
+      - operator
+      - ai_assisted
+    example: "ai_assisted"
+
+  timestamp:
+    type: string
+    required: true
+    description: ISO-8601 UTC timestamp when the decision was recorded.
+    example: "2026-03-25T10:30:00Z"
+
+  supersedes:
+    type: string
+    required: false
+    description: trace_id of a previous decision trace that this record corrects.
+    example: null

@@ -1,4 +1,4 @@
-# CLAUDE.md — AI Fabric Dev Team Operating System v3.3.1
+# CLAUDE.md — AI Fabric Dev Team Operating System v3.3.2
 
 > Root contract for all AI agent behaviour in this repository.
 > Detailed content lives in module files; this file is the authority of last resort.
@@ -41,6 +41,10 @@ Switch to Live Delivery with an explicit declaration or when a customer context 
 11. Shared assets are read-only by default.
 12. Observability is built-in, not bolted on.
 13. Automation ceiling cannot exceed approval matrix.
+14. Surrogate keys are integer-based (`bigint`); hash columns are for change detection only.
+15. Every decision must include a structured policy trace (policy_ref + rule_ref + metadata_inputs).
+16. Data contracts must be validated before any Bronze-to-Silver transformation.
+17. Gold-layer and fact-table modifications require mandatory approval in all environments.
 
 ---
 
@@ -147,6 +151,8 @@ Load modules on demand. Paths are relative to repository root.
 | 19 | `policies/change-windows-freeze.md` | Change windows, freeze periods, emergency exceptions |
 | 20 | `policies/post-delivery-learning.md` | Five capture points, promotion through knowledge refresh |
 | 21 | `policies/capability-maturity-matrix.md` | Four maturity levels (M1–M4), assessment criteria |
+| 22 | `policies/surrogate-key-strategy.md` | Integer-based SK mandate, hash-for-detection-only, migration rules |
+| 23 | `policies/policy-traceability.md` | Structured decision traces, policy_ref + rule_ref + metadata_inputs |
 
 ### v3.3 Extension Pack — New Workflow Modules
 
@@ -162,6 +168,10 @@ Load modules on demand. Paths are relative to repository root.
 ### v3.3 Extension Pack — New Schema Modules
 
 16 new schemas added to `schemas/`: `ai-decision-record`, `knowledge-refresh-candidate`, `control-metadata-lakehouse`, `data-contract`, `drift-event`, `capacity-baseline`, `incident-record`, `known-error-record`, `data-classification-register`, `access-specification`, `regression-report`, `impact-analysis-report`, `learning-record`, `registry-asset`, `evaluation-record`, `maturity-assessment`.
+
+### v3.3.2 Refinement — New Schema Modules
+
+2 new schemas added to `schemas/`: `contract-validation-result`, `decision-trace`.
 
 ---
 
@@ -290,6 +300,11 @@ The following capabilities affect all requests and are enforced system-wide:
 | **Secure Execution Modes** | Six modes (read-only → dry-run → write-dev → write-test → write-prod → incident) govern permitted actions. | `/policies/secure-execution-modes.md` |
 | **Incident/SRE Mode** | Four-severity incident model with expedited approval paths and post-incident review. | `/policies/incident-sre-mode.md` |
 | **Capability Maturity Matrix** | Four levels (M1–M4) govern autonomy boundaries. M1/M2 require operator approval regardless of tier. | `/policies/capability-maturity-matrix.md` |
+| **Surrogate Key Strategy** | Integer-based (`bigint`) surrogate keys mandatory. Hash columns restricted to change detection. Gold-layer key generation via `monotonically_increasing_id()`. | `/policies/surrogate-key-strategy.md` |
+| **Data Contract Enforcement** | Mandatory pre-Silver contract validation with reject/quarantine/flag failure behaviours. Contracts versioned and stored in metadata. | `/policies/data-contracts-and-drift.md` Section 5.0 |
+| **Policy Traceability** | All decisions must include `policy_ref`, `rule_ref`, and `metadata_inputs`. Free-text justifications rejected at G5. | `/policies/policy-traceability.md` |
+| **Mandatory Approval Gates** | Gold-layer modifications, fact table changes, and schema-altering transformations require explicit approval in ALL environments including dev. | `/policies/approval-matrix.md` Section 2.1 |
+| **Full Metadata Coverage** | Every workflow step writes to at least one metadata domain. G5 validates completeness across all 14 domains. | `/policies/control-metadata-lakehouse.md` Section 8 |
 
 ---
 
@@ -301,13 +316,18 @@ The following capabilities affect all requests and are enforced system-wide:
  3. Run environment-scout        → snapshot workspace items and schemas
  4. Verify Control Metadata LH   → lh_control_{project_id} must exist at G0
  5. Classify decisions            → per AI Decision Policy categories
- 6. Check change window           → verify no freeze period conflict
- 7. Check clarification needs    → block or assume per mode and tier
- 8. Execute routed workflow      → build-notebook | build-pipeline | etc.
- 9. Run quality gates             → G0 through G5 sequentially
-10. Assemble release manifest    → release-packager bundles artefacts
-11. Deliver                       → transition to ready_for_delivery → delivered
-12. Capture learning records      → post-delivery review per learning loop
+ 6. Classify impact level         → low / medium / high per change-impact-blast-radius.md Section 4.0
+ 7. Check mandatory approval gates → gold/fact/schema changes require approval even in dev
+ 8. Check change window           → verify no freeze period conflict
+ 9. Validate data contracts       → pre-Silver contract validation per data-contracts-and-drift.md Section 5.0
+10. Check clarification needs    → block or assume per mode and tier
+11. Execute routed workflow      → build-notebook | build-pipeline | etc.
+12. Emit decision traces          → structured traces per policy-traceability.md for every decision
+13. Run quality gates             → G0 through G5 sequentially (including metadata completeness at G5)
+14. Verify metadata coverage      → all 14 domains written to per control-metadata-lakehouse.md Section 8.5
+15. Assemble release manifest    → release-packager bundles artefacts
+16. Deliver                       → transition to ready_for_delivery → delivered
+17. Capture learning records      → post-delivery review per learning loop
 ```
 
 ---
@@ -344,8 +364,8 @@ Nested `CLAUDE.md` files are **optional, exceptional, and selective**.
 
 ## 16. REPOSITORY FILE COUNT
 
-**Total operational files: 152** (79 baseline v3.2.1 + 73 v3.3.1 extension files).
+**Total operational files: 156** (79 baseline v3.2.1 + 73 v3.3.1 extension files + 4 v3.3.2 refinement files).
 
 ---
 
-*End of root contract v3.3.1. All detailed behaviour is defined in the module files referenced above.*
+*End of root contract v3.3.2. All detailed behaviour is defined in the module files referenced above.*

@@ -1,0 +1,414 @@
+# =============================================================================
+# Gold Star Schema — Demo Sales Corp
+# Customer: cust-demo-001
+# Generated: 2026-03-25
+# Based on: /templates/models/starter_sales_star.yaml
+# =============================================================================
+#
+# Mermaid ER diagram:
+#
+# ```mermaid
+# erDiagram
+#     fact_sales }o--|| dim_date      : "date_key"
+#     fact_sales }o--|| dim_customer  : "customer_key"
+#     fact_sales }o--|| dim_product   : "product_key"
+#     fact_sales }o--|| dim_store     : "store_key"
+#     fact_sales }o--|| dim_employee  : "employee_key"
+#
+#     fact_sales {
+#         int date_key FK
+#         string customer_key FK
+#         string product_key FK
+#         string store_key FK
+#         string employee_key FK
+#         string order_number DD
+#         int line_number DD
+#         int quantity
+#         decimal unit_price
+#         decimal discount_amount
+#         decimal net_amount
+#         decimal tax_amount
+#         decimal gross_amount
+#         timestamp _loaded_at
+#         string _load_batch_id
+#     }
+#     dim_date {
+#         int date_key PK
+#         date full_date
+#         string day_of_week_name
+#         string month_name
+#         int quarter_number
+#         int year
+#         int fiscal_year
+#         int fiscal_quarter
+#         boolean is_weekend
+#     }
+#     dim_customer {
+#         string customer_key PK
+#         string customer_id NK
+#         string customer_name
+#         string email
+#         string segment
+#         string region
+#         string city
+#         string state
+#         string country
+#         date created_date
+#         timestamp _valid_from
+#         timestamp _valid_to
+#         boolean _is_current
+#     }
+#     dim_product {
+#         string product_key PK
+#         string product_id NK
+#         string product_name
+#         string category
+#         string subcategory
+#         string brand
+#         decimal unit_cost
+#         decimal list_price
+#         string product_status
+#     }
+#     dim_store {
+#         string store_key PK
+#         string store_id NK
+#         string store_name
+#         string store_type
+#         string city
+#         string region
+#         string country
+#         date open_date
+#     }
+#     dim_employee {
+#         string employee_key PK
+#         string employee_id NK
+#         string employee_name
+#         string role
+#         string department
+#         date hire_date
+#         string employee_status
+#     }
+# ```
+
+schema_name: demo_sales_star
+customer_id: "cust-demo-001"
+gold_lakehouse: "lh_demo_gold"
+description: >
+  Sales star schema for Demo Sales Corp. Each fact row represents a single
+  line item on a sales order, enabling analysis by date, customer, product,
+  store, and salesperson.
+
+# =============================================================================
+# FACT TABLE
+# =============================================================================
+fact_table:
+  name: fact_sales
+  target: "lh_demo_gold.fact_sales"
+  grain: "One row per sales transaction line item (order_id + line_number)"
+  grain_columns: [order_id, line_number]
+  source_silver_tables: [silver_order_lines, silver_order_headers]
+
+  columns:
+    # --- Dimension foreign keys (surrogate) ---
+    - name: date_key
+      data_type: int
+      role: dimension_key
+      references: dim_date.date_key
+      description: "Transaction date in YYYYMMDD integer format"
+      default_value: 19000101
+
+    - name: customer_key
+      data_type: bigint
+      role: dimension_key
+      references: dim_customer.customer_key
+      description: "Integer surrogate key for the purchasing customer"
+      default_value: -1
+
+    - name: product_key
+      data_type: bigint
+      role: dimension_key
+      references: dim_product.product_key
+      description: "Integer surrogate key for the product sold"
+      default_value: -1
+
+    - name: store_key
+      data_type: bigint
+      role: dimension_key
+      references: dim_store.store_key
+      description: "Integer surrogate key for the selling location"
+      default_value: -1
+
+    - name: employee_key
+      data_type: bigint
+      role: dimension_key
+      references: dim_employee.employee_key
+      description: "Integer surrogate key for the salesperson"
+      default_value: -1
+
+    # --- Degenerate dimensions ---
+    - name: order_number
+      data_type: string
+      role: degenerate_dimension
+      description: "Source order identifier for drill-through"
+
+    - name: line_number
+      data_type: int
+      role: degenerate_dimension
+      description: "Line number within the order"
+
+    # --- Measures ---
+    - name: quantity
+      data_type: int
+      role: measure
+      aggregation: SUM
+      description: "Number of units sold"
+
+    - name: unit_price
+      data_type: "decimal(18,4)"
+      role: measure
+      aggregation: AVG
+      description: "Selling price per unit"
+
+    - name: discount_amount
+      data_type: "decimal(18,4)"
+      role: measure
+      aggregation: SUM
+      derivation: "quantity * unit_price * discount_pct"
+      description: "Total discount applied to this line"
+
+    - name: net_amount
+      data_type: "decimal(18,4)"
+      role: measure
+      aggregation: SUM
+      derivation: "(quantity * unit_price) - discount_amount"
+      description: "Revenue after discount, before tax"
+
+    - name: tax_amount
+      data_type: "decimal(18,4)"
+      role: measure
+      aggregation: SUM
+      description: "Tax charged on net amount"
+
+    - name: gross_amount
+      data_type: "decimal(18,4)"
+      role: measure
+      aggregation: SUM
+      derivation: "net_amount + tax_amount"
+      description: "Total billed amount"
+
+    # --- Audit ---
+    - name: _loaded_at
+      data_type: timestamp
+      role: audit
+      description: "UTC timestamp when row was written"
+
+    - name: _load_batch_id
+      data_type: string
+      role: audit
+      description: "Pipeline run ID for lineage"
+
+# =============================================================================
+# DIMENSION TABLES
+# =============================================================================
+dimensions:
+
+  # ---------------------------------------------------------------------------
+  # dim_date — Conformed (shared across all star schemas)
+  # ---------------------------------------------------------------------------
+  - name: dim_date
+    target: "lh_demo_gold.dim_date"
+    scd_type: 0
+    conformed: true
+    surrogate_key:
+      name: date_key
+      data_type: int
+      format: "YYYYMMDD integer"
+      generation: "date_format(full_date, 'yyyyMMdd').cast('int')"
+    natural_key: full_date
+    source: "generated (not from silver — see /templates/models/dim_date.yaml)"
+    range: "2016-01-01 to 2029-12-31"
+    fiscal_year_end_month: 3
+    row_count_estimate: 5114
+    columns:
+      - { name: date_key,            data_type: int,     description: "PK - YYYYMMDD" }
+      - { name: full_date,           data_type: date,    description: "Calendar date" }
+      - { name: day_of_week,         data_type: int,     description: "ISO 1=Mon, 7=Sun" }
+      - { name: day_of_week_name,    data_type: string,  description: "Monday..Sunday" }
+      - { name: day_of_month,        data_type: int,     description: "1-31" }
+      - { name: day_of_year,         data_type: int,     description: "1-366" }
+      - { name: week_of_year,        data_type: int,     description: "1-53" }
+      - { name: iso_week,            data_type: int,     description: "ISO 8601 week" }
+      - { name: week_start_date,     data_type: date,    description: "Monday of ISO week" }
+      - { name: week_end_date,       data_type: date,    description: "Sunday of ISO week" }
+      - { name: month_number,        data_type: int,     description: "1-12" }
+      - { name: month_name,          data_type: string,  description: "January..December" }
+      - { name: month_short_name,    data_type: string,  description: "Jan..Dec" }
+      - { name: month_start_date,    data_type: date,    description: "First day of month" }
+      - { name: month_end_date,      data_type: date,    description: "Last day of month" }
+      - { name: quarter_number,      data_type: int,     description: "1-4" }
+      - { name: quarter_name,        data_type: string,  description: "Q1..Q4" }
+      - { name: quarter_start_date,  data_type: date,    description: "First day of quarter" }
+      - { name: quarter_end_date,    data_type: date,    description: "Last day of quarter" }
+      - { name: year,                data_type: int,     description: "Calendar year" }
+      - { name: fiscal_year,         data_type: int,     description: "Fiscal year (Mar YE)" }
+      - { name: fiscal_quarter,      data_type: int,     description: "Fiscal quarter 1-4" }
+      - { name: fiscal_month,        data_type: int,     description: "Fiscal month 1-12" }
+      - { name: fiscal_year_start_date, data_type: date, description: "Fiscal year start" }
+      - { name: is_weekend,          data_type: boolean, description: "Sat/Sun flag" }
+      - { name: is_holiday,          data_type: boolean, description: "Public holiday flag" }
+      - { name: holiday_name,        data_type: string,  description: "Holiday name or null" }
+      - { name: is_current_day,      data_type: boolean, description: "Today flag" }
+      - { name: is_current_week,     data_type: boolean, description: "Current week flag" }
+      - { name: is_current_month,    data_type: boolean, description: "Current month flag" }
+      - { name: is_current_quarter,  data_type: boolean, description: "Current quarter flag" }
+      - { name: is_current_year,     data_type: boolean, description: "Current year flag" }
+      - { name: days_from_today,     data_type: int,     description: "Relative days" }
+      - { name: months_from_today,   data_type: int,     description: "Relative months" }
+      - { name: years_from_today,    data_type: int,     description: "Relative years" }
+
+  # ---------------------------------------------------------------------------
+  # dim_customer — SCD Type 2
+  # ---------------------------------------------------------------------------
+  - name: dim_customer
+    target: "lh_demo_gold.dim_customer"
+    scd_type: 2
+    conformed: true
+    surrogate_key:
+      name: customer_key
+      data_type: bigint
+      generation: "row_number() ordered by customer_id, _valid_from — per /policies/surrogate-key-strategy.md R2"
+    natural_key: customer_id
+    source_table: "silver_customers_scd2"
+    tracked_columns: [segment, region, city, state, country]
+    overwrite_columns: [customer_name, email]
+    unknown_member_key: "-1"
+    columns:
+      - { name: customer_key,   data_type: bigint,    role: surrogate_key }
+      - { name: customer_id,    data_type: string,    role: natural_key }
+      - { name: customer_name,  data_type: string,    role: attribute }
+      - { name: email,          data_type: string,    role: attribute }
+      - { name: segment,        data_type: string,    role: attribute,  scd: tracked }
+      - { name: region,         data_type: string,    role: attribute,  scd: tracked }
+      - { name: city,           data_type: string,    role: attribute,  scd: tracked }
+      - { name: state,          data_type: string,    role: attribute,  scd: tracked }
+      - { name: country,        data_type: string,    role: attribute,  scd: tracked }
+      - { name: created_date,   data_type: date,      role: attribute }
+      - { name: _valid_from,    data_type: timestamp, role: scd2_metadata }
+      - { name: _valid_to,      data_type: timestamp, role: scd2_metadata }
+      - { name: _is_current,    data_type: boolean,   role: scd2_metadata }
+      - { name: _gold_loaded_at, data_type: timestamp, role: audit }
+
+  # ---------------------------------------------------------------------------
+  # dim_product — SCD Type 1
+  # ---------------------------------------------------------------------------
+  - name: dim_product
+    target: "lh_demo_gold.dim_product"
+    scd_type: 1
+    conformed: true
+    surrogate_key:
+      name: product_key
+      data_type: bigint
+      generation: "row_number() ordered by product_id — per /policies/surrogate-key-strategy.md R2"
+    natural_key: product_id
+    source_table: "silver_products"
+    unknown_member_key: "-1"
+    columns:
+      - { name: product_key,     data_type: bigint,         role: surrogate_key }
+      - { name: product_id,      data_type: string,         role: natural_key }
+      - { name: product_name,    data_type: string,         role: attribute }
+      - { name: category,        data_type: string,         role: attribute }
+      - { name: subcategory,     data_type: string,         role: attribute }
+      - { name: brand,           data_type: string,         role: attribute }
+      - { name: unit_cost,       data_type: "decimal(18,4)", role: attribute }
+      - { name: list_price,      data_type: "decimal(18,4)", role: attribute }
+      - { name: product_status,  data_type: string,         role: attribute }
+      - { name: _is_current,     data_type: boolean,        role: scd_metadata, default: true }
+      - { name: _gold_loaded_at, data_type: timestamp,      role: audit }
+
+  # ---------------------------------------------------------------------------
+  # dim_store — SCD Type 1
+  # ---------------------------------------------------------------------------
+  - name: dim_store
+    target: "lh_demo_gold.dim_store"
+    scd_type: 1
+    conformed: true
+    surrogate_key:
+      name: store_key
+      data_type: bigint
+      generation: "row_number() ordered by store_id — per /policies/surrogate-key-strategy.md R2"
+    natural_key: store_id
+    source_table: "silver_stores"
+    unknown_member_key: "-1"
+    columns:
+      - { name: store_key,       data_type: bigint, role: surrogate_key }
+      - { name: store_id,        data_type: string, role: natural_key }
+      - { name: store_name,      data_type: string, role: attribute }
+      - { name: store_type,      data_type: string, role: attribute }
+      - { name: address,         data_type: string, role: attribute }
+      - { name: city,            data_type: string, role: attribute }
+      - { name: state,           data_type: string, role: attribute }
+      - { name: country,         data_type: string, role: attribute }
+      - { name: region,          data_type: string, role: attribute }
+      - { name: open_date,       data_type: date,   role: attribute }
+      - { name: _is_current,     data_type: boolean, role: scd_metadata, default: true }
+      - { name: _gold_loaded_at, data_type: timestamp, role: audit }
+
+  # ---------------------------------------------------------------------------
+  # dim_employee — SCD Type 1
+  # ---------------------------------------------------------------------------
+  - name: dim_employee
+    target: "lh_demo_gold.dim_employee"
+    scd_type: 1
+    conformed: true
+    surrogate_key:
+      name: employee_key
+      data_type: bigint
+      generation: "row_number() ordered by employee_id — per /policies/surrogate-key-strategy.md R2"
+    natural_key: employee_id
+    source_table: "silver_employees"
+    unknown_member_key: "-1"
+    columns:
+      - { name: employee_key,     data_type: bigint, role: surrogate_key }
+      - { name: employee_id,      data_type: string, role: natural_key }
+      - { name: employee_name,    data_type: string, role: attribute }
+      - { name: role,             data_type: string, role: attribute }
+      - { name: department,       data_type: string, role: attribute }
+      - { name: hire_date,        data_type: date,   role: attribute }
+      - { name: manager_id,       data_type: string, role: attribute }
+      - { name: employee_status,  data_type: string, role: attribute }
+      - { name: _is_current,      data_type: boolean, role: scd_metadata, default: true }
+      - { name: _gold_loaded_at,  data_type: timestamp, role: audit }
+
+# =============================================================================
+# RELATIONSHIPS
+# =============================================================================
+relationships:
+  - fact: fact_sales.date_key
+    dimension: dim_date.date_key
+    cardinality: "many-to-one"
+    required: true
+    active: true
+
+  - fact: fact_sales.customer_key
+    dimension: dim_customer.customer_key
+    cardinality: "many-to-one"
+    required: true
+    active: true
+
+  - fact: fact_sales.product_key
+    dimension: dim_product.product_key
+    cardinality: "many-to-one"
+    required: true
+    active: true
+
+  - fact: fact_sales.store_key
+    dimension: dim_store.store_key
+    cardinality: "many-to-one"
+    required: true
+    active: true
+
+  - fact: fact_sales.employee_key
+    dimension: dim_employee.employee_key
+    cardinality: "many-to-one"
+    required: false
+    active: true

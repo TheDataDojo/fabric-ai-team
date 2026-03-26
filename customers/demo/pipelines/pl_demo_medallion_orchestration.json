@@ -1,0 +1,200 @@
+{
+  "name": "pl_demo_medallion_orchestration",
+  "description": "Master orchestration pipeline for Demo Sales Corp medallion architecture. Executes Bronze -> Silver -> Gold in sequence with parallel activities within each stage.",
+  "customer_id": "cust-demo-001",
+  "version": "1.0.0",
+
+  "parameters": {
+    "project_name": { "type": "string", "defaultValue": "demo_sales" },
+    "customer_id": { "type": "string", "defaultValue": "cust-demo-001" },
+    "bronze_lakehouse": { "type": "string", "defaultValue": "lh_demo_bronze" },
+    "silver_lakehouse": { "type": "string", "defaultValue": "lh_demo_silver" },
+    "gold_lakehouse": { "type": "string", "defaultValue": "lh_demo_gold" },
+    "execution_mode": { "type": "string", "defaultValue": "full" }
+  },
+
+  "stages": [
+    {
+      "stage": 1,
+      "name": "Bronze Ingestion",
+      "description": "Extract from ERP source into bronze lakehouse",
+      "timeout_minutes": 240,
+      "retry_policy": { "count": 1, "interval_seconds": 120 },
+      "activities": [
+        {
+          "name": "Bronze_Ingest_Dimensions",
+          "type": "NotebookActivity",
+          "notebook": "nb_bronze_demo_ingest_dimensions",
+          "parameters": {
+            "bronze_lakehouse": "@pipeline().parameters.bronze_lakehouse"
+          },
+          "depends_on": []
+        },
+        {
+          "name": "Bronze_Ingest_Facts",
+          "type": "NotebookActivity",
+          "notebook": "nb_bronze_demo_ingest_facts",
+          "parameters": {
+            "bronze_lakehouse": "@pipeline().parameters.bronze_lakehouse"
+          },
+          "depends_on": []
+        }
+      ],
+      "on_success": {
+        "log_event": {
+          "table": "lh_control_demo.journal_pipeline_runs",
+          "payload": {
+            "stage": "bronze",
+            "status": "success",
+            "pipeline_run_id": "@pipeline().RunId",
+            "timestamp": "@utcnow()"
+          }
+        }
+      },
+      "on_failure": {
+        "log_event": {
+          "table": "lh_control_demo.journal_pipeline_runs",
+          "payload": {
+            "stage": "bronze",
+            "status": "failed",
+            "pipeline_run_id": "@pipeline().RunId",
+            "timestamp": "@utcnow()"
+          }
+        }
+      }
+    },
+
+    {
+      "stage": 2,
+      "name": "Silver Transformation",
+      "description": "Cleanse, conform, and SCD-process bronze data into silver",
+      "timeout_minutes": 240,
+      "retry_policy": { "count": 1, "interval_seconds": 120 },
+      "depends_on_stage": 1,
+      "activities": [
+        {
+          "name": "Silver_SCD2_Customers",
+          "type": "NotebookActivity",
+          "notebook": "nb_silver_demo_customers_scd2",
+          "parameters": {
+            "bronze_lakehouse": "@pipeline().parameters.bronze_lakehouse",
+            "silver_lakehouse": "@pipeline().parameters.silver_lakehouse"
+          },
+          "depends_on": []
+        },
+        {
+          "name": "Silver_SCD1_Dimensions",
+          "type": "NotebookActivity",
+          "notebook": "nb_silver_demo_transform_dimensions",
+          "parameters": {
+            "bronze_lakehouse": "@pipeline().parameters.bronze_lakehouse",
+            "silver_lakehouse": "@pipeline().parameters.silver_lakehouse"
+          },
+          "depends_on": []
+        },
+        {
+          "name": "Silver_Fact_Staging",
+          "type": "NotebookActivity",
+          "notebook": "nb_silver_demo_transform_facts",
+          "parameters": {
+            "bronze_lakehouse": "@pipeline().parameters.bronze_lakehouse",
+            "silver_lakehouse": "@pipeline().parameters.silver_lakehouse"
+          },
+          "depends_on": []
+        }
+      ],
+      "on_success": {
+        "log_event": {
+          "table": "lh_control_demo.journal_pipeline_runs",
+          "payload": {
+            "stage": "silver",
+            "status": "success",
+            "pipeline_run_id": "@pipeline().RunId",
+            "timestamp": "@utcnow()"
+          }
+        }
+      },
+      "on_failure": {
+        "log_event": {
+          "table": "lh_control_demo.journal_pipeline_runs",
+          "payload": {
+            "stage": "silver",
+            "status": "failed",
+            "pipeline_run_id": "@pipeline().RunId",
+            "timestamp": "@utcnow()"
+          }
+        }
+      }
+    },
+
+    {
+      "stage": 3,
+      "name": "Gold Build",
+      "description": "Build star schema: dim_date, all dimensions, then fact table",
+      "timeout_minutes": 120,
+      "retry_policy": { "count": 1, "interval_seconds": 60 },
+      "depends_on_stage": 2,
+      "activities": [
+        {
+          "name": "Gold_Dim_Date_Generate",
+          "type": "NotebookActivity",
+          "notebook": "nb_gold_demo_dim_date_generate",
+          "parameters": {
+            "gold_lakehouse": "@pipeline().parameters.gold_lakehouse"
+          },
+          "depends_on": []
+        },
+        {
+          "name": "Gold_Dim_Build",
+          "type": "NotebookActivity",
+          "notebook": "nb_gold_demo_dim_build",
+          "parameters": {
+            "silver_lakehouse": "@pipeline().parameters.silver_lakehouse",
+            "gold_lakehouse": "@pipeline().parameters.gold_lakehouse"
+          },
+          "depends_on": []
+        },
+        {
+          "name": "Gold_Fact_Sales_Build",
+          "type": "NotebookActivity",
+          "notebook": "nb_gold_demo_fact_sales_build",
+          "parameters": {
+            "silver_lakehouse": "@pipeline().parameters.silver_lakehouse",
+            "gold_lakehouse": "@pipeline().parameters.gold_lakehouse"
+          },
+          "depends_on": ["Gold_Dim_Date_Generate", "Gold_Dim_Build"],
+          "dependency_note": "Fact must run AFTER all dimensions so surrogate key lookups succeed"
+        }
+      ],
+      "on_success": {
+        "log_event": {
+          "table": "lh_control_demo.journal_pipeline_runs",
+          "payload": {
+            "stage": "gold",
+            "status": "success",
+            "pipeline_run_id": "@pipeline().RunId",
+            "timestamp": "@utcnow()"
+          }
+        }
+      },
+      "on_failure": {
+        "log_event": {
+          "table": "lh_control_demo.journal_pipeline_runs",
+          "payload": {
+            "stage": "gold",
+            "status": "failed",
+            "pipeline_run_id": "@pipeline().RunId",
+            "timestamp": "@utcnow()"
+          }
+        }
+      }
+    }
+  ],
+
+  "execution_order_summary": [
+    "Stage 1: Bronze_Ingest_Dimensions || Bronze_Ingest_Facts  (parallel)",
+    "Stage 2: Silver_SCD2_Customers || Silver_SCD1_Dimensions || Silver_Fact_Staging  (parallel, after Stage 1)",
+    "Stage 3a: Gold_Dim_Date_Generate || Gold_Dim_Build  (parallel, after Stage 2)",
+    "Stage 3b: Gold_Fact_Sales_Build  (after 3a completes — needs dimension keys)"
+  ]
+}

@@ -39,20 +39,22 @@ This workflow governs adding new entities, facts, dimensions, or measures to an 
 
 ## 4. Step Table
 
-| Step | Capability | Activity | Quality Gate |
-|------|-----------|----------|-------------|
-| 1 | `request-analyst` | Classify request as `feature-addition`, assign tier, identify scope of new entities, generate routing manifest | G0 |
-| 2 | `environment-scout` | Discover workspace topology, inventory existing artifacts, validate permissions and capacity | -- |
-| 3 | `source-data-analyst` | Profile source data for new entities only; assess data quality, identify keys, map relationships to existing model | -- |
-| 4 | `dimensional-modeler` | Augment existing dimensional model: design new facts/dimensions, define relationships to existing entities, assign SCD types | G1 |
-| 5 | `fabric-engineer` | Build new bronze artifacts: tables and ingestion notebooks for new source entities | G2, G3 |
-| 6 | `fabric-engineer` | Build new silver artifacts: cleansing and conforming notebooks for new entities | G2, G3 |
-| 7 | `fabric-engineer` | Build new gold artifacts: star schema tables and transformation notebooks for new facts/dimensions | G2, G3 |
-| 8 | `semantic-model-builder` | Extend semantic model: add new tables, relationships, hierarchies, measures, and DAX calculations | G2 |
-| 9 | `fabric-engineer` | Integration: verify new artifacts integrate with existing pipelines and downstream consumers | -- |
-| 10 | `documentation-engineer` | Update SDD, data dictionary, runbook, change log with new entity documentation | G4 |
-| 11 | `quality-assurance-analyst` | Validate new artifacts and integration: row counts, schema, nulls, business rules, referential integrity across old and new | G3 |
-| 12 | `orchestrator` | Assemble release manifest, rollback plan, delivery package | G5 |
+| Step | Capability | Activity | Quality Gate | Metadata Writes |
+|------|-----------|----------|-------------|-----------------|
+| 1 | `request-analyst` | Classify request as `feature-addition`, assign tier, identify scope of new entities, generate routing manifest | G0 | `journal_` (request log), impact classification |
+| 2 | `environment-scout` | Discover workspace topology, inventory existing artifacts, validate permissions and capacity | -- | `env_` (environment snapshot update) |
+| 3 | `source-data-analyst` | Profile source data for new entities only; assess data quality, identify keys, map relationships to existing model | -- | `src_` (source catalog entries), `rule_dq_` (profiling stats) |
+| 3a | `orchestrator` | Define data contracts for new entity interfaces | -- | `tgt_` (contract records) |
+| 4 | `dimensional-modeler` | Augment existing dimensional model: design new facts/dimensions, define relationships to existing entities, assign SCD types (bigint SK per policy) | G1 | `tgt_` (target catalog), `ai_` (decisions), `lineage_` (new edges) |
+| 5 | `fabric-engineer` | Build new bronze artifacts: tables and ingestion notebooks for new source entities | G2, G3 | `artifact_`, `journal_`, `map_` |
+| 5a | `fabric-engineer` | Execute contract validation for new bronze entities | -- | `journal_` (contract validation results) |
+| 6 | `fabric-engineer` | Build new silver artifacts: cleansing and conforming notebooks for new entities | G2, G3 | `artifact_`, `journal_`, `rule_transform_` |
+| 7 | `fabric-engineer` | Build new gold artifacts: star schema tables and transformation notebooks for new facts/dimensions | G2, G3 | `artifact_`, `journal_`, `lineage_` |
+| 8 | `semantic-model-builder` | Extend semantic model: add new tables, relationships, hierarchies, measures, and DAX calculations | G2 | `artifact_`, `lineage_` |
+| 9 | `fabric-engineer` | Integration: verify new artifacts integrate with existing pipelines and downstream consumers | -- | `lineage_` (verify completeness) |
+| 10 | `documentation-engineer` | Update SDD, data dictionary, runbook, change log with new entity documentation | G4 | `artifact_` |
+| 11 | `quality-assurance-analyst` | Validate new artifacts and integration: row counts, schema, nulls, business rules, referential integrity across old and new | G3 | `rule_dq_`, `journal_` |
+| 12 | `orchestrator` | Assemble release manifest, rollback plan, delivery package. Verify metadata completeness. | G5 | `approval_`, `artifact_` |
 
 ---
 

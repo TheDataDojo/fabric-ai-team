@@ -1,0 +1,38 @@
+# Customer Context: Demo Sales Corp
+# Generated: 2026-03-25 | Bootstrap Mode
+# Schema: /schemas/customer-context.schema.yaml
+
+customer_id: "cust-demo-001"
+customer_name: "Demo Sales Corp"
+industry: "Retail"
+
+primary_contact:
+  name: "Demo User"
+  email: "demo@demosales.com"
+  role: "Data Platform Lead"
+
+fabric_tenant_id: "00000000-0000-0000-0000-000000000000"
+
+workspaces:
+  - workspace_id: "ws-demo-dev-001"
+    name: "ws_demo_dev"
+    environment: dev
+    capacity: "F64"
+  - workspace_id: "ws-demo-test-001"
+    name: "ws_demo_test"
+    environment: test
+    capacity: "F64"
+  - workspace_id: "ws-demo-prod-001"
+    name: "ws_demo_prod"
+    environment: prod
+    capacity: "F64"
+
+default_tier: 2
+sla_tier: "gold"
+onboarded_date: "2026-03-25"
+status: "active"
+
+notes: >
+  Demo customer for sales domain medallion architecture.
+  Source system: ERP (orders, customers, products, stores, employees).
+  Timezone: UTC+2.

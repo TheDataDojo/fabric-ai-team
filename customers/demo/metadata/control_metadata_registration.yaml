@@ -1,0 +1,177 @@
+# Control Metadata Lakehouse Registration — Demo Sales Corp
+# ============================================================================
+# Pre-populated metadata records for lh_control_demo
+# Load into the 14 control metadata domains after running nb_control_lakehouse_init.py
+# Generated: 2026-03-25
+# ============================================================================
+
+control_lakehouse: "lh_control_demo"
+customer_id: "cust-demo-001"
+project_id: "demo"
+
+# ============================================================================
+# Domain 1: Environment & Inventory (env_*)
+# ============================================================================
+environment_inventory:
+  lakehouses:
+    - name: "lh_demo_bronze"
+      layer: bronze
+      workspace: "ws_demo_dev"
+      purpose: "Raw ingested data from ERP source system"
+
+    - name: "lh_demo_silver"
+      layer: silver
+      workspace: "ws_demo_dev"
+      purpose: "Cleansed, conformed, and SCD-processed data"
+
+    - name: "lh_demo_gold"
+      layer: gold
+      workspace: "ws_demo_dev"
+      purpose: "Star schema for analytics and reporting"
+
+    - name: "lh_control_demo"
+      layer: control
+      workspace: "ws_demo_dev"
+      purpose: "Metadata, lineage, quality, and operational logs"
+
+  notebooks:
+    - { name: "nb_bronze_demo_ingest_dimensions",    layer: bronze, pattern: "full_ingest" }
+    - { name: "nb_bronze_demo_ingest_facts",         layer: bronze, pattern: "incremental_ingest" }
+    - { name: "nb_silver_demo_customers_scd2",       layer: silver, pattern: "scd2" }
+    - { name: "nb_silver_demo_transform_dimensions", layer: silver, pattern: "scd1_merge" }
+    - { name: "nb_silver_demo_transform_facts",      layer: silver, pattern: "fact_staging" }
+    - { name: "nb_gold_demo_dim_date_generate",      layer: gold,   pattern: "dim_generation" }
+    - { name: "nb_gold_demo_dim_build",              layer: gold,   pattern: "dim_build" }
+    - { name: "nb_gold_demo_fact_sales_build",       layer: gold,   pattern: "fact_build" }
+
+  pipelines:
+    - { name: "pl_demo_medallion_orchestration", stages: 3, description: "Bronze->Silver->Gold" }
+
+# ============================================================================
+# Domain 2: Source Catalog (src_*)
+# ============================================================================
+source_catalog:
+  - source_system: "erp"
+    source_table: "dbo.customers"
+    entity_type: dimension
+    connection_type: "jdbc"
+    load_pattern: full
+    volume_tier: medium
+    row_count_estimate: 50000
+
+  - source_system: "erp"
+    source_table: "dbo.products"
+    entity_type: dimension
+    connection_type: "jdbc"
+    load_pattern: full
+    volume_tier: low
+    row_count_estimate: 5000
+
+  - source_system: "erp"
+    source_table: "dbo.stores"
+    entity_type: dimension
+    connection_type: "jdbc"
+    load_pattern: full
+    volume_tier: low
+    row_count_estimate: 200
+
+  - source_system: "erp"
+    source_table: "dbo.employees"
+    entity_type: dimension
+    connection_type: "jdbc"
+    load_pattern: full
+    volume_tier: low
+    row_count_estimate: 500
+
+  - source_system: "erp"
+    source_table: "dbo.order_headers"
+    entity_type: fact_source
+    connection_type: "jdbc"
+    load_pattern: incremental
+    watermark_column: "modified_date"
+    volume_tier: high
+    row_count_estimate: 2000000
+
+  - source_system: "erp"
+    source_table: "dbo.order_lines"
+    entity_type: fact_source
+    connection_type: "jdbc"
+    load_pattern: incremental
+    watermark_column: "modified_date"
+    volume_tier: high
+    row_count_estimate: 8000000
+
+# ============================================================================
+# Domain 3: Target Catalog (tgt_*)
+# ============================================================================
+target_catalog:
+  bronze:
+    - { table: "bronze_customers",      entity_type: dimension,    grain: "1 row per customer" }
+    - { table: "bronze_products",       entity_type: dimension,    grain: "1 row per product SKU" }
+    - { table: "bronze_stores",         entity_type: dimension,    grain: "1 row per store" }
+    - { table: "bronze_employees",      entity_type: dimension,    grain: "1 row per employee" }
+    - { table: "bronze_order_headers",  entity_type: fact_source,  grain: "1 row per order" }
+    - { table: "bronze_order_lines",    entity_type: fact_source,  grain: "1 row per order line" }
+
+  silver:
+    - { table: "silver_customers_scd2",       entity_type: dimension, scd: 2, grain: "1 row per customer version" }
+    - { table: "silver_products",             entity_type: dimension, scd: 1, grain: "1 row per product" }
+    - { table: "silver_stores",               entity_type: dimension, scd: 1, grain: "1 row per store" }
+    - { table: "silver_employees",            entity_type: dimension, scd: 1, grain: "1 row per employee" }
+    - { table: "silver_order_headers",        entity_type: staging,   scd: none, grain: "1 row per order" }
+    - { table: "silver_order_lines",          entity_type: staging,   scd: none, grain: "1 row per line item" }
+    - { table: "silver_fact_sales_staging",   entity_type: staging,   scd: none, grain: "1 row per line item (joined)" }
+
+  gold:
+    - { table: "dim_date",     entity_type: dimension, scd: 0, grain: "1 row per calendar date",       conformed: true }
+    - { table: "dim_customer", entity_type: dimension, scd: 2, grain: "1 row per customer version",    conformed: true }
+    - { table: "dim_product",  entity_type: dimension, scd: 1, grain: "1 row per product",             conformed: true }
+    - { table: "dim_store",    entity_type: dimension, scd: 1, grain: "1 row per store",               conformed: true }
+    - { table: "dim_employee", entity_type: dimension, scd: 1, grain: "1 row per employee",            conformed: true }
+    - { table: "fact_sales",   entity_type: fact,      scd: none, grain: "1 row per order line item",  star_schema: "demo_sales_star" }
+
+# ============================================================================
+# Domain 4: Source-to-Target Mappings (map_*)
+# ============================================================================
+mapping_references:
+  - { file: "mappings/bronze_to_silver_mappings.yaml", entities: 6, direction: "bronze->silver" }
+  - { file: "mappings/silver_to_gold_mappings.yaml",   entities: 6, direction: "silver->gold" }
+
+# ============================================================================
+# Domain 8: Lineage & Dependency (lineage_*)
+# ============================================================================
+lineage:
+  # Bronze -> Silver
+  - { source: "lh_demo_bronze.bronze_customers",      target: "lh_demo_silver.silver_customers_scd2",     transform: "scd2" }
+  - { source: "lh_demo_bronze.bronze_products",       target: "lh_demo_silver.silver_products",            transform: "scd1_merge" }
+  - { source: "lh_demo_bronze.bronze_stores",         target: "lh_demo_silver.silver_stores",              transform: "scd1_merge" }
+  - { source: "lh_demo_bronze.bronze_employees",      target: "lh_demo_silver.silver_employees",           transform: "scd1_merge" }
+  - { source: "lh_demo_bronze.bronze_order_headers",  target: "lh_demo_silver.silver_fact_sales_staging",  transform: "join+cleanse" }
+  - { source: "lh_demo_bronze.bronze_order_lines",    target: "lh_demo_silver.silver_fact_sales_staging",  transform: "join+cleanse" }
+  # Silver -> Gold
+  - { source: "lh_demo_silver.silver_customers_scd2", target: "lh_demo_gold.dim_customer",                 transform: "dim_build" }
+  - { source: "lh_demo_silver.silver_products",       target: "lh_demo_gold.dim_product",                  transform: "dim_build" }
+  - { source: "lh_demo_silver.silver_stores",         target: "lh_demo_gold.dim_store",                    transform: "dim_build" }
+  - { source: "lh_demo_silver.silver_employees",      target: "lh_demo_gold.dim_employee",                 transform: "dim_build" }
+  - { source: "lh_demo_silver.silver_fact_sales_staging", target: "lh_demo_gold.fact_sales",               transform: "sk_resolve+calc" }
+  - { source: "generated",                            target: "lh_demo_gold.dim_date",                     transform: "date_generation" }
+
+# ============================================================================
+# Domain 14: Generated Artifact Registry (artifact_*)
+# ============================================================================
+artifact_registry:
+  - { artifact: "context.yaml",                          type: "customer_context",   path: "customers/demo/context/" }
+  - { artifact: "bronze_source_catalog.yaml",            type: "source_catalog",     path: "customers/demo/schemas/" }
+  - { artifact: "gold_star_schema.yaml",                 type: "star_schema",        path: "customers/demo/schemas/" }
+  - { artifact: "bronze_to_silver_mappings.yaml",        type: "mapping",            path: "customers/demo/mappings/" }
+  - { artifact: "silver_to_gold_mappings.yaml",          type: "mapping",            path: "customers/demo/mappings/" }
+  - { artifact: "nb_bronze_demo_ingest_dimensions.py",   type: "notebook",           path: "customers/demo/notebooks/" }
+  - { artifact: "nb_bronze_demo_ingest_facts.py",        type: "notebook",           path: "customers/demo/notebooks/" }
+  - { artifact: "nb_silver_demo_customers_scd2.py",      type: "notebook",           path: "customers/demo/notebooks/" }
+  - { artifact: "nb_silver_demo_transform_dimensions.py", type: "notebook",          path: "customers/demo/notebooks/" }
+  - { artifact: "nb_silver_demo_transform_facts.py",     type: "notebook",           path: "customers/demo/notebooks/" }
+  - { artifact: "nb_gold_demo_dim_date_generate.py",     type: "notebook",           path: "customers/demo/notebooks/" }
+  - { artifact: "nb_gold_demo_dim_build.py",             type: "notebook",           path: "customers/demo/notebooks/" }
+  - { artifact: "nb_gold_demo_fact_sales_build.py",      type: "notebook",           path: "customers/demo/notebooks/" }
+  - { artifact: "pl_demo_medallion_orchestration.json",  type: "pipeline",           path: "customers/demo/pipelines/" }
+  - { artifact: "control_metadata_registration.yaml",    type: "metadata",           path: "customers/demo/metadata/" }

@@ -25,6 +25,23 @@ A risk trigger is a characteristic of a change that elevates the approval requir
 | Breaking change | Any modification that alters existing interfaces, contracts, or consumer behavior | Renaming published columns, changing measure logic, altering API contracts |
 | Data deletion | Any operation that removes or truncates data | DROP TABLE, TRUNCATE, DELETE without WHERE, partition removal |
 | Permission elevation | Any request to operate above the Delivery permission tier | Workspace-Admin operations, Tenant-Admin operations |
+| Gold layer modification | Any schema or logic change to a gold-layer table | Fact column addition, dimension attribute change, grain alteration |
+| Fact table change | Any change to fact table structure, grain, or measure derivation | New measures, grain change, FK column addition/removal |
+| Schema-altering transformation | Any transformation that changes the output schema of an existing table | Column rename, type change, column addition/removal in silver or gold |
+
+### 2.1 Mandatory Approval Gates (No Auto-Progress)
+
+The following operations require explicit operator approval in **all environments including dev**, per `/policies/change-impact-blast-radius.md` Section 4.0.1:
+
+| Operation | Required Approval | Required Evidence |
+|---|---|---|
+| Gold layer table schema modification | Operator (project-assigned) | Impact analysis report |
+| Fact table grain change | Delivery lead | Impact analysis report + regression baseline |
+| Conformed dimension schema change | Delivery lead | Blast radius analysis + affected schema list |
+| Surrogate key strategy change | Delivery lead | Migration plan + rollback plan |
+| Data contract breaking change | Operator (project-assigned) | Contract update proposal + remediation plan |
+
+These gates override the default dev auto-progress behaviour. The agent MUST NOT auto-progress through these even in dev.
 
 ---
 
@@ -228,5 +245,6 @@ All decisions classified as Human Approval Required per `/policies/ai-decision-p
 
 | Version | Date | Change |
 |---------|------|--------|
+| 1.2.0 | 2026-03-25 | v3.3.2: Added gold/fact/schema risk triggers, mandatory approval gates (Section 2.1) — no auto-progress even in dev |
 | 1.1.0 | 2026-03-25 | v3.3.1 extension: additional risk triggers, expedited incident approval paths, decision category cross-reference |
 | 1.0.0 | 2026-03-24 | Initial release |

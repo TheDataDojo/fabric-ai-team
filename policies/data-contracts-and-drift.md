@@ -148,6 +148,60 @@ Every data contract contains the following sections:
 
 ---
 
+## 5. Pre-Silver Contract Validation Gate
+
+### 5.0 Mandatory Pre-Transformation Validation
+
+**Every Bronze-to-Silver transformation MUST execute a contract validation step BEFORE applying any transformation logic.** This is a hard gate — transformation does not begin until the incoming data is validated against the active contract.
+
+#### 5.0.1 Validation Sequence
+
+```
+1. Load active contract for the entity (from customers/{customer}/contracts/ or lh_control metadata)
+2. Read incoming bronze data schema (not the data — schema only)
+3. Execute schema comparison (Section 5.1)
+4. Execute volume/freshness pre-checks (row count range, data age)
+5. Classify any drift detected (Section 4)
+6. Apply failure behaviour (Section 5.0.2)
+7. If PASS: proceed to transformation
+8. Log contract validation result to lh_control.journal_contract_validations
+```
+
+#### 5.0.2 Failure Behaviours
+
+| Drift Classification | Failure Behaviour | State Impact |
+|---|---|---|
+| Additive non-breaking | **Flag** — log drift event, continue transformation, quarantine new columns | No state change |
+| Modification non-breaking | **Flag** — log drift event, continue with wider tolerance | No state change |
+| Modification breaking | **Reject** — halt transformation, log rejection, raise incident | Transition to `blocked` |
+| Destructive breaking | **Reject** — halt transformation, log rejection, raise SEV-2+ incident | Transition to `blocked` |
+| Volume outside range | **Quarantine** — write data to quarantine table `_quarantine_{entity}`, do not merge to silver | Transition to `qa_failed` |
+| Freshness SLA breach | **Flag** — log warning, continue transformation with staleness marker | No state change |
+
+#### 5.0.3 Quarantine Table Convention
+
+Quarantined data is written to `{silver_lakehouse}._quarantine_{entity}` with additional columns:
+- `_quarantine_reason` — description of the validation failure
+- `_quarantine_timestamp` — UTC timestamp of quarantine
+- `_contract_version` — version of the contract that was violated
+- `_batch_id` — batch identifier for traceability
+
+Quarantined data is reviewed by the operator before release or deletion.
+
+#### 5.0.4 Contract Validation Result Schema
+
+Every validation produces a structured result per `/schemas/contract-validation-result.schema.yaml`. Results are written to `lh_control.journal_contract_validations`.
+
+#### 5.0.5 Contract Storage and Versioning
+
+- Active contracts are stored in `customers/{customer}/contracts/{contract_id}.yaml`
+- Contract versions are immutable once activated
+- Only one version per entity per layer may be `active` at any time
+- Contracts are registered in `lh_control.tgt_data_contracts` with version, status, and effective_date
+- Contract changes follow semantic versioning (Section 7)
+
+---
+
 ## 5. Detection Mechanisms
 
 ### 5.1 Pre-Load Schema Comparison
@@ -262,4 +316,5 @@ Data contracts formalise the implicit assumptions about data shape and quality t
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 1.1.0 | 2026-03-25 | Fabric AI Dev Team | v3.3.2: Added Section 5.0 — mandatory pre-Silver contract validation gate with reject/quarantine/flag failure behaviours, quarantine table convention, and contract storage requirements |
 | 1.0.0 | 2026-03-25 | Fabric AI Dev Team | Initial release |

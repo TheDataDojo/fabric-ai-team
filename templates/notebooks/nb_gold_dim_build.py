@@ -15,7 +15,7 @@ gold_lakehouse = "gold"
 dim_name = "dim_customer"
 entity_name = "customers_scd2"                 # silver source table
 business_key_columns = "customer_id"           # comma-separated
-surrogate_key_column = "_surrogate_key"
+surrogate_key_column = "customer_key"          # bigint SK per /policies/surrogate-key-strategy.md
 
 # ---------------------------------------------------------------------------
 # Imports
@@ -68,19 +68,23 @@ def apply_enrichments(df: DataFrame) -> DataFrame:
     return df
 
 # ---------------------------------------------------------------------------
-# Surrogate key validation / generation
+# Surrogate key generation — integer-based per /policies/surrogate-key-strategy.md
 # ---------------------------------------------------------------------------
 
-def ensure_surrogate_key(df: DataFrame) -> DataFrame:
-    """Generate surrogate key if not already present from SCD2 processing."""
-    if surrogate_key_column not in df.columns:
-        logger.info("Generating surrogate key via SHA-256 hash of business keys + _valid_from")
-        hash_input = F.concat_ws(
-            "||",
-            *[F.col(c).cast("string") for c in bk_cols],
-            F.coalesce(F.col("_valid_from").cast("string"), F.lit("SEED")),
-        )
-        df = df.withColumn(surrogate_key_column, F.sha2(hash_input, 256))
+def generate_surrogate_key(df: DataFrame) -> DataFrame:
+    """Generate bigint surrogate key via monotonically_increasing_id().
+
+    Keys are assigned after final enrichment, ordered by natural key + _valid_from
+    to ensure deterministic ordering within a single Spark job.
+    Hash-based keys are NOT used as primary keys (see R3, R4 in SK policy).
+    """
+    from pyspark.sql.window import Window
+
+    # Order deterministically by natural key + version timestamp for reproducibility
+    order_cols = bk_cols + (["_valid_from"] if "_valid_from" in df.columns else [])
+    w = Window.orderBy(*[F.col(c) for c in order_cols])
+    df = df.withColumn(surrogate_key_column, F.row_number().over(w).cast("bigint"))
+    logger.info("Generated bigint surrogate key '%s' for %d rows", surrogate_key_column, df.count())
     return df
 
 # ---------------------------------------------------------------------------
@@ -90,10 +94,11 @@ def ensure_surrogate_key(df: DataFrame) -> DataFrame:
 def build_unknown_member(df: DataFrame) -> DataFrame:
     """Create an unknown-member row (surrogate key = '-1') with safe defaults."""
     cols = df.columns
+    from pyspark.sql.types import LongType
     values = {}
     for field in df.schema.fields:
         if field.name == surrogate_key_column:
-            values[field.name] = "-1"
+            values[field.name] = -1  # bigint sentinel per /policies/surrogate-key-strategy.md R5
         elif field.name in bk_cols:
             values[field.name] = "UNKNOWN"
         elif field.name == "_is_current":
@@ -156,7 +161,7 @@ def main() -> None:
         logger.info("Silver row count: %d", raw_df.count())
 
         enriched_df = apply_enrichments(raw_df)
-        enriched_df = ensure_surrogate_key(enriched_df)
+        enriched_df = generate_surrogate_key(enriched_df)
         enriched_df = build_unknown_member(enriched_df)
 
         checks = validate_dimension(enriched_df)

@@ -1,0 +1,161 @@
+# Bronze Source Catalog — Demo Sales Corp
+# Classification of all bronze-layer tables ingested from source ERP system.
+# Generated: 2026-03-25
+
+catalog_version: "1.0.0"
+customer_id: "cust-demo-001"
+source_system: "erp"
+bronze_lakehouse: "lh_demo_bronze"
+
+# ============================================================================
+# TABLE CLASSIFICATION
+# ============================================================================
+# Each table is classified by:
+#   - entity_type: dimension | fact_source | reference | bridge
+#   - grain: what one row represents
+#   - scd_strategy: type0 | type1 | type2 | none (facts)
+#   - load_pattern: full | incremental
+#   - volume_tier: low (<10K) | medium (10K-1M) | high (>1M)
+# ============================================================================
+
+tables:
+
+  # ------------------------------------------------------------------
+  # DIMENSION SOURCES
+  # ------------------------------------------------------------------
+  - source_table: "dbo.customers"
+    bronze_table: "bronze_customers"
+    entity_type: dimension
+    grain: "One row per customer account"
+    business_key: [customer_id]
+    scd_strategy: type2
+    scd_tracked_columns: [segment, region, city, state, country]
+    scd_overwrite_columns: [customer_name, email, phone]
+    load_pattern: full
+    volume_tier: medium
+    description: "Customer master data from CRM module"
+    expected_columns:
+      - { name: customer_id,    source_type: "nvarchar(20)",  nullable: false }
+      - { name: customer_name,  source_type: "nvarchar(200)", nullable: false }
+      - { name: email,          source_type: "nvarchar(100)", nullable: true }
+      - { name: phone,          source_type: "nvarchar(30)",  nullable: true }
+      - { name: segment,        source_type: "nvarchar(50)",  nullable: true }
+      - { name: region,         source_type: "nvarchar(50)",  nullable: true }
+      - { name: city,           source_type: "nvarchar(100)", nullable: true }
+      - { name: state,          source_type: "nvarchar(100)", nullable: true }
+      - { name: country,        source_type: "nvarchar(5)",   nullable: true }
+      - { name: created_date,   source_type: "date",          nullable: false }
+
+  - source_table: "dbo.products"
+    bronze_table: "bronze_products"
+    entity_type: dimension
+    grain: "One row per product SKU"
+    business_key: [product_id]
+    scd_strategy: type1
+    load_pattern: full
+    volume_tier: low
+    description: "Product master data from inventory module"
+    expected_columns:
+      - { name: product_id,    source_type: "nvarchar(20)",   nullable: false }
+      - { name: product_name,  source_type: "nvarchar(200)",  nullable: false }
+      - { name: category,      source_type: "nvarchar(100)",  nullable: true }
+      - { name: subcategory,   source_type: "nvarchar(100)",  nullable: true }
+      - { name: brand,         source_type: "nvarchar(100)",  nullable: true }
+      - { name: unit_cost,     source_type: "decimal(18,4)",  nullable: true }
+      - { name: list_price,    source_type: "decimal(18,4)",  nullable: true }
+      - { name: product_status, source_type: "nvarchar(20)",  nullable: true }
+
+  - source_table: "dbo.stores"
+    bronze_table: "bronze_stores"
+    entity_type: dimension
+    grain: "One row per store location"
+    business_key: [store_id]
+    scd_strategy: type1
+    load_pattern: full
+    volume_tier: low
+    description: "Store/location master data"
+    expected_columns:
+      - { name: store_id,      source_type: "nvarchar(20)",   nullable: false }
+      - { name: store_name,    source_type: "nvarchar(200)",  nullable: false }
+      - { name: store_type,    source_type: "nvarchar(50)",   nullable: true }
+      - { name: address,       source_type: "nvarchar(500)",  nullable: true }
+      - { name: city,          source_type: "nvarchar(100)",  nullable: true }
+      - { name: state,         source_type: "nvarchar(100)",  nullable: true }
+      - { name: country,       source_type: "nvarchar(5)",    nullable: true }
+      - { name: region,        source_type: "nvarchar(50)",   nullable: true }
+      - { name: open_date,     source_type: "date",           nullable: true }
+
+  - source_table: "dbo.employees"
+    bronze_table: "bronze_employees"
+    entity_type: dimension
+    grain: "One row per employee record"
+    business_key: [employee_id]
+    scd_strategy: type1
+    load_pattern: full
+    volume_tier: low
+    description: "Employee/salesperson master data from HR module"
+    expected_columns:
+      - { name: employee_id,   source_type: "nvarchar(20)",   nullable: false }
+      - { name: employee_name, source_type: "nvarchar(200)",  nullable: false }
+      - { name: role,          source_type: "nvarchar(100)",  nullable: true }
+      - { name: department,    source_type: "nvarchar(100)",  nullable: true }
+      - { name: hire_date,     source_type: "date",           nullable: true }
+      - { name: manager_id,    source_type: "nvarchar(20)",   nullable: true }
+      - { name: employee_status, source_type: "nvarchar(20)", nullable: true }
+
+  # ------------------------------------------------------------------
+  # FACT SOURCES (transactional)
+  # ------------------------------------------------------------------
+  - source_table: "dbo.order_headers"
+    bronze_table: "bronze_order_headers"
+    entity_type: fact_source
+    grain: "One row per sales order"
+    business_key: [order_id]
+    scd_strategy: none
+    load_pattern: incremental
+    watermark_column: "modified_date"
+    volume_tier: high
+    description: "Sales order header records"
+    expected_columns:
+      - { name: order_id,       source_type: "nvarchar(30)",  nullable: false }
+      - { name: order_date,     source_type: "date",          nullable: false }
+      - { name: customer_id,    source_type: "nvarchar(20)",  nullable: false }
+      - { name: store_id,       source_type: "nvarchar(20)",  nullable: true }
+      - { name: employee_id,    source_type: "nvarchar(20)",  nullable: true }
+      - { name: order_status,   source_type: "nvarchar(20)",  nullable: true }
+      - { name: created_date,   source_type: "datetime",      nullable: false }
+      - { name: modified_date,  source_type: "datetime",      nullable: false }
+
+  - source_table: "dbo.order_lines"
+    bronze_table: "bronze_order_lines"
+    entity_type: fact_source
+    grain: "One row per order line item"
+    business_key: [order_id, line_number]
+    scd_strategy: none
+    load_pattern: incremental
+    watermark_column: "modified_date"
+    volume_tier: high
+    description: "Sales order line item detail"
+    expected_columns:
+      - { name: order_id,       source_type: "nvarchar(30)",  nullable: false }
+      - { name: line_number,    source_type: "int",           nullable: false }
+      - { name: product_id,     source_type: "nvarchar(20)",  nullable: false }
+      - { name: quantity,       source_type: "int",           nullable: false }
+      - { name: unit_price,     source_type: "decimal(18,4)", nullable: false }
+      - { name: discount_pct,   source_type: "decimal(5,4)",  nullable: true }
+      - { name: tax_amount,     source_type: "decimal(18,4)", nullable: true }
+      - { name: created_date,   source_type: "datetime",      nullable: false }
+      - { name: modified_date,  source_type: "datetime",      nullable: false }
+
+# ============================================================================
+# SUMMARY
+# ============================================================================
+# Total bronze tables: 6
+#   Dimension sources: 4 (customers, products, stores, employees)
+#   Fact sources:      2 (order_headers, order_lines)
+#
+# Conformed dimension: dim_date (generated, not ingested — see dim_date.yaml)
+#
+# Load patterns:
+#   Full load:         4 tables (all dimensions — low/medium volume)
+#   Incremental load:  2 tables (order headers + lines — high volume)

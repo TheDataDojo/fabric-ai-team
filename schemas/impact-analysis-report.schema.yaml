@@ -148,6 +148,38 @@ fields:
       - cross_project
     example: "contained"
 
+  operation_impact_level:
+    type: string
+    required: true
+    description: Operation-level impact classification per /policies/change-impact-blast-radius.md Section 4.0.
+    enum:
+      - low
+      - medium
+      - high
+    example: "high"
+
+  mandatory_approval_gate:
+    type: boolean
+    required: true
+    description: Whether this operation triggers a mandatory approval gate (no auto-progress even in dev).
+    example: true
+
+  mandatory_gate_reason:
+    type: string
+    required: false
+    description: Reason the mandatory gate was triggered (references Section 4.0.1 operation).
+    example: "Gold layer table schema modification"
+
+  policy_references:
+    type: list
+    required: true
+    description: Policies consulted during impact analysis.
+    items:
+      type: string
+    example:
+      - "/policies/change-impact-blast-radius.md Section 4.0"
+      - "/policies/approval-matrix.md Section 2.1"
+
   generated_at:
     type: string
     required: true

@@ -43,13 +43,9 @@ track_cols = [c.strip() for c in tracked_columns.split(",")]
 logger.info("SCD2 start | entity=%s | bk=%s | tracked=%s", entity_name, bk_cols, track_cols)
 
 # ---------------------------------------------------------------------------
-# Surrogate key generation (deterministic hash)
+# Change detection hash (NOT a surrogate key — see /policies/surrogate-key-strategy.md)
+# Surrogate keys are generated at the gold layer as bigint via monotonically_increasing_id().
 # ---------------------------------------------------------------------------
-
-def add_surrogate_key(df: DataFrame, key_col: str = "_surrogate_key") -> DataFrame:
-    """Generate a surrogate key as an SHA-256 hash of business key + valid_from."""
-    hash_input = F.concat_ws("||", *[F.col(c).cast("string") for c in bk_cols], F.col("_valid_from").cast("string"))
-    return df.withColumn(key_col, F.sha2(hash_input, 256))
 
 # ---------------------------------------------------------------------------
 # Change detection hash over tracked columns
@@ -101,7 +97,6 @@ def main() -> None:
                 .withColumn("_valid_to", F.lit("9999-12-31T23:59:59").cast("timestamp"))
                 .withColumn("_is_current", F.lit(True))
             )
-            seed = add_surrogate_key(seed)
             seed.write.format("delta").mode("overwrite").saveAsTable(silver_table)
             result["seeded_rows"] = incoming_count
             logger.info("Seeded %d rows into %s", incoming_count, silver_table)
@@ -146,8 +141,6 @@ def main() -> None:
             .withColumn("_valid_to", F.lit("9999-12-31T23:59:59").cast("timestamp"))
             .withColumn("_is_current", F.lit(True))
         )
-        rows_to_insert = add_surrogate_key(rows_to_insert)
-
         # Build a key set of changed business keys to expire existing rows
         changed_keys = changed_records.select(*bk_cols).distinct()
         expire_condition = " AND ".join([f"t.{c} = s.{c}" for c in bk_cols])

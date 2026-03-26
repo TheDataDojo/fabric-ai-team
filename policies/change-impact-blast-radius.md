@@ -64,35 +64,71 @@ The query returns all assets within the transitive closure of the changed asset'
 
 ---
 
-## 4. Impact Classification
+## 4. Operation-Level Impact Classification
 
-Each affected dependency is classified by impact type:
+Every operation — regardless of whether it changes an existing asset or creates a new one — is classified by impact level before execution. This classification drives approval requirements.
 
-### 4.1 No Impact
+### 4.0 Impact Levels
+
+| Level | Definition | Approval Requirement | Examples |
+|---|---|---|---|
+| **Low** | Change is isolated to a single non-production asset with no downstream consumers. No schema alterations. | Per environment default (dev: auto, test: notify) | Fixing a bronze notebook comment, adjusting a silver transformation threshold, adding a non-key column to a dev table |
+| **Medium** | Change affects multiple assets within the same domain, or modifies schema on silver-layer tables, or introduces new entities. | Operator approval required in test and prod. Notification in dev. | Adding a new silver entity, modifying a silver SCD strategy, adding a new dimension |
+| **High** | Change affects gold-layer tables, fact tables, schema-altering transformations, conformed dimensions, or cross-domain assets. | **Mandatory operator approval in ALL environments including dev.** Impact analysis report required. | Modifying fact_sales grain, altering a conformed dimension schema, changing a surrogate key strategy, dropping/renaming a gold column |
+
+### 4.0.1 Mandatory High-Impact Operations
+
+The following operations are ALWAYS classified as **High** regardless of blast radius:
+
+| Operation | Rationale | Required Gate |
+|---|---|---|
+| Gold layer table schema modification | Directly affects semantic models and reports | G1 design review + operator approval |
+| Fact table grain change | Alters fundamental analytical unit; breaks all existing measures | G1 + G2 + impact analysis |
+| Fact table column addition/removal | May break semantic model relationships and DAX measures | G1 + operator approval |
+| Conformed dimension schema change | Affects all star schemas referencing the dimension | G1 + blast radius analysis + operator approval |
+| Surrogate key strategy change | Breaking change to all downstream fact tables | G1 + full regression + operator approval |
+| Data contract breaking change | May halt dependent transformations | G1 + operator approval |
+| Silver-to-gold mapping change | Alters how business data is represented in gold | G1 + operator approval |
+
+### 4.0.2 Impact Classification Procedure
+
+1. Identify the operation type from Section 4.0.1 (if listed, classify as High immediately).
+2. If not listed, count affected downstream dependencies.
+3. Apply the level from Section 4.0 based on scope.
+4. Log the classification in `lh_control.journal_impact_classifications`.
+5. Attach the impact level to the request manifest.
+
+---
+
+## 4.1 Dependency Impact Classification
+
+Each affected dependency is additionally classified by impact type:
+
+### 4.1.1 No Impact
 
 **Definition:** The dependency is unaffected by the proposed change. The dependency does not reference the changed element. Its inputs, outputs, and behaviour remain identical.
 
 **Action:** No further assessment required. Logging only.
 
-### 4.2 Minor Impact
+### 4.1.2 Minor Impact
 
 **Definition:** The dependency is affected in a superficial way that does not alter data, logic, or behaviour (display name changes, documentation updates, comment modifications).
 
 **Action:** Note in the impact register. Update documentation. No testing or approval escalation required.
 
-### 4.3 Significant Impact (Functional)
+### 4.1.3 Significant Impact (Functional)
 
 **Definition:** The dependency's behaviour changes in a way that alters outputs but does not break existing functionality (new data elements available, performance changes within thresholds, default value changes for optional parameters).
 
 **Action:** Document in the impact register with expected output changes. Regression testing required per `/policies/regression-benchmark-harness.md`. Standard approval per `/policies/approval-matrix.md`.
 
-### 4.4 Breaking Impact
+### 4.1.4 Breaking Impact
 
 **Definition:** The dependency will fail or produce incorrect results if the change is applied without modification (required columns removed or renamed, incompatible data type changes, join key alterations, business rule invalidation, API contract breakage).
 
 **Action:** Document in the impact register with required remediation for each affected dependency. All affected dependencies must be updated as part of the same change. Full regression testing required. Elevated approval per `/policies/approval-matrix.md`. Remediation plan required before execution begins.
 
-### 4.5 Classification Criteria
+### 4.1.5 Classification Criteria
 
 | Factor | Assessment |
 |---|---|
@@ -240,4 +276,5 @@ The blast radius quantification provides a shared vocabulary for discussing chan
 
 | Version | Date | Author | Change |
 |---|---|---|---|
+| 1.1.0 | 2026-03-25 | Fabric AI Dev Team | v3.3.2: Added operation-level impact classification (low/medium/high), mandatory high-impact operations list, impact classification procedure |
 | 1.0.0 | 2026-03-25 | Fabric AI Dev Team | Initial release |

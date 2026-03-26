@@ -64,13 +64,15 @@ def resolve_dimension_keys(df: DataFrame, spark: SparkSession) -> DataFrame:
     """Join each dimension to replace natural keys with surrogate keys."""
     for natural_key, dim_table in lookup_pairs:
         dim_fq = f"{gold_lakehouse}.{dim_table}"
-        logger.info("Resolving surrogate key: %s -> %s", natural_key, dim_fq)
+        # Resolve bigint surrogate key per /policies/surrogate-key-strategy.md
+        sk_col_name = f"{dim_table.replace('dim_', '')}_key"  # e.g. dim_customer -> customer_key
+        logger.info("Resolving surrogate key: %s -> %s.%s", natural_key, dim_fq, sk_col_name)
         dim_df = (
             spark.table(dim_fq)
             .filter(F.col("_is_current") == True)
             .select(
                 F.col(natural_key).alias(f"_dim_{natural_key}"),
-                F.col("_surrogate_key").alias(f"{dim_table}_key"),
+                F.col(sk_col_name).alias(f"{dim_table}_key"),
             )
         )
         df = df.join(
@@ -79,10 +81,10 @@ def resolve_dimension_keys(df: DataFrame, spark: SparkSession) -> DataFrame:
             "left",
         ).drop(f"_dim_{natural_key}")
 
-        # Default to -1 (unknown member) when lookup fails
+        # Default to -1 (unknown member bigint) when lookup fails
         df = df.withColumn(
             f"{dim_table}_key",
-            F.coalesce(F.col(f"{dim_table}_key"), F.lit("-1")),
+            F.coalesce(F.col(f"{dim_table}_key"), F.lit(-1)).cast("bigint"),
         )
     return df
 
@@ -128,7 +130,7 @@ def validate_keys(df: DataFrame) -> dict:
     for _, dim_table in lookup_pairs:
         key_col = f"{dim_table}_key"
         null_count = df.filter(F.col(key_col).isNull()).count()
-        unknown_count = df.filter(F.col(key_col) == "-1").count()
+        unknown_count = df.filter(F.col(key_col) == -1).count()  # bigint sentinel
         checks[key_col] = {"null": null_count, "unknown_member": unknown_count}
         if null_count > 0:
             logger.warning("Null surrogate keys found in %s: %d", key_col, null_count)
@@ -141,11 +143,12 @@ def validate_referential_integrity(spark: SparkSession, df: DataFrame) -> None:
     """Spot-check a sample of surrogate keys against dimension tables."""
     for natural_key, dim_table in lookup_pairs:
         key_col = f"{dim_table}_key"
-        sample_keys = [row[key_col] for row in df.select(key_col).filter(F.col(key_col) != "-1").limit(100).collect()]
+        sample_keys = [row[key_col] for row in df.select(key_col).filter(F.col(key_col) != -1).limit(100).collect()]
         if not sample_keys:
             continue
         dim_fq = f"{gold_lakehouse}.{dim_table}"
-        matched = spark.table(dim_fq).filter(F.col("_surrogate_key").isin(sample_keys)).count()
+        sk_name = f"{dim_table.replace('dim_', '')}_key"
+        matched = spark.table(dim_fq).filter(F.col(sk_name).isin(sample_keys)).count()
         logger.info("Referential integrity spot-check %s: %d/%d keys found in %s", key_col, matched, len(sample_keys), dim_fq)
 
 # ---------------------------------------------------------------------------

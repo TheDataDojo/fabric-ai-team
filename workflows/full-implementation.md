@@ -39,19 +39,21 @@ This workflow governs end-to-end Fabric implementation projects from initial req
 
 ## 4. Step Table
 
-| Step | Capability | Activity | Quality Gate |
-|------|-----------|----------|-------------|
-| 1 | `request-analyst` | Classify request, assign Tier 3, generate routing manifest | G0 |
-| 2 | `environment-scout` | Discover workspace topology, existing lakehouses, permissions, capacity | -- |
-| 3 | `source-data-analyst` | Profile all source tables, infer schemas, assess data quality, identify keys and relationships | -- |
-| 4 | `dimensional-modeler` | Design dimensional model: identify facts, dimensions, grain, relationships, SCD types | G1 |
-| 5 | `fabric-engineer` | Build bronze layer: create lakehouse, define bronze tables, implement ingestion notebooks | G2, G3 |
-| 6 | `fabric-engineer` | Build silver layer: create silver lakehouse, implement cleansing/conforming notebooks | G2, G3 |
-| 7 | `fabric-engineer` | Build gold layer: create gold lakehouse, implement star schema notebooks | G2, G3 |
-| 8 | `semantic-model-builder` | Build semantic model: tables, relationships, hierarchies, measures, DAX calculations | G2 |
-| 9 | `documentation-engineer` | Create SDD, data dictionary, runbook, change log, ADR (Tier 3), handoff package | G4 |
-| 10 | `quality-assurance-analyst` | Execute full validation suite: row counts, schema match, nulls, business rules, referential integrity | G3 |
-| 11 | `orchestrator` | Assemble release manifest, rollback plan, delivery package | G5 |
+| Step | Capability | Activity | Quality Gate | Metadata Writes |
+|------|-----------|----------|-------------|-----------------|
+| 1 | `request-analyst` | Classify request, assign Tier 3, generate routing manifest | G0 | `journal_` (request log), impact classification |
+| 2 | `environment-scout` | Discover workspace topology, existing lakehouses, permissions, capacity | -- | `env_` (environment snapshot) |
+| 3 | `source-data-analyst` | Profile all source tables, infer schemas, assess data quality, identify keys and relationships | -- | `src_` (source catalog), `rule_dq_` (profiling stats) |
+| 3a | `orchestrator` | Define data contracts for all source-to-silver interfaces | -- | `tgt_` (contract records), `artifact_` (contract files) |
+| 4 | `dimensional-modeler` | Design dimensional model: identify facts, dimensions, grain, relationships, SCD types | G1 | `tgt_` (target catalog), `ai_` (SCD strategy decisions), `lineage_` (dependency graph) |
+| 5 | `fabric-engineer` | Build bronze layer: create lakehouse, define bronze tables, implement ingestion notebooks | G2, G3 | `artifact_` (notebook registry), `journal_` (execution logs), `map_` (bronze mappings) |
+| 5a | `fabric-engineer` | Execute contract validation for all bronze entities | -- | `journal_` (contract validation results) |
+| 6 | `fabric-engineer` | Build silver layer: create silver lakehouse, implement cleansing/conforming notebooks | G2, G3 | `artifact_` (notebook registry), `journal_` (execution logs), `rule_transform_` (transform rules) |
+| 7 | `fabric-engineer` | Build gold layer: create gold lakehouse, implement star schema notebooks (bigint SK per policy) | G2, G3 | `artifact_` (notebook registry), `journal_` (execution logs), `lineage_` (gold edges) |
+| 8 | `semantic-model-builder` | Build semantic model: tables, relationships, hierarchies, measures, DAX calculations | G2 | `artifact_` (model registry), `lineage_` (model-to-table edges) |
+| 9 | `documentation-engineer` | Create SDD, data dictionary, runbook, change log, ADR (Tier 3), handoff package | G4 | `artifact_` (doc registry) |
+| 10 | `quality-assurance-analyst` | Execute full validation suite: row counts, schema match, nulls, business rules, referential integrity | G3 | `rule_dq_` (validation results), `journal_` (run records) |
+| 11 | `orchestrator` | Assemble release manifest, rollback plan, delivery package. Verify metadata completeness (Section 8.5 of control-metadata policy). | G5 | `approval_` (release evidence), `artifact_` (manifest) |
 
 ---
 
