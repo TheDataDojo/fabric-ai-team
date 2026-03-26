@@ -1,0 +1,178 @@
+# Customer Context Schema
+# Captures customer-level information for the Fabric AI Dev Team.
+schema_version: "1.0.0"
+schema_name: customer-context
+description: >
+  Customer-level context defining the organisation, tenant details,
+  workspace topology, naming conventions, and service-level agreement.
+
+fields:
+  customer_id:
+    type: string
+    required: true
+    description: Unique identifier for the customer.
+    example: "cust-00421"
+
+  customer_name:
+    type: string
+    required: true
+    description: Display name of the customer organisation.
+    example: "Contoso Analytics Ltd"
+
+  industry:
+    type: string
+    required: true
+    description: Industry vertical the customer operates in.
+    example: "Financial Services"
+
+  primary_contact:
+    type: object
+    required: true
+    description: Main point of contact at the customer.
+    fields:
+      name:
+        type: string
+        required: true
+        description: Full name of the contact.
+        example: "Jane Doe"
+      email:
+        type: string
+        required: true
+        description: Email address.
+        example: "jane.doe@contoso.com"
+      role:
+        type: string
+        required: false
+        description: Job title or role.
+        example: "Data Platform Lead"
+
+  fabric_tenant_id:
+    type: string
+    required: true
+    description: Microsoft Fabric tenant identifier (GUID).
+    example: "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+
+  workspaces:
+    type: list
+    required: true
+    description: List of Fabric workspaces assigned to this customer.
+    items:
+      workspace_id:
+        type: string
+        required: true
+        description: Workspace GUID.
+        example: "ws-dev-001"
+      name:
+        type: string
+        required: true
+        description: Human-readable workspace name.
+        example: "Contoso-Dev"
+      environment:
+        type: string
+        required: true
+        description: Target environment.
+        enum: [dev, test, prod]
+        example: "dev"
+      capacity:
+        type: string
+        required: true
+        description: Fabric capacity SKU assigned to the workspace.
+        example: "F64"
+
+  naming_overrides:
+    type: map
+    required: false
+    description: Optional map of naming-convention overrides keyed by object type.
+    example:
+      lakehouse: "{customer}_{env}_lh"
+      warehouse: "{customer}_{env}_wh"
+
+  default_tier:
+    type: integer
+    required: true
+    description: Default request tier for this customer (1, 2, or 3).
+    enum: [1, 2, 3]
+    example: 2
+
+  sla_tier:
+    type: string
+    required: true
+    description: Contracted service-level agreement tier.
+    enum: [platinum, gold, silver, bronze]
+    example: "gold"
+
+  onboarded_date:
+    type: string
+    required: true
+    description: ISO-8601 date when the customer was onboarded.
+    example: "2025-09-15"
+
+  status:
+    type: string
+    required: true
+    description: Current lifecycle status of the customer.
+    enum: [active, inactive, offboarding]
+    example: "active"
+
+  notes:
+    type: string
+    required: false
+    description: Free-text notes about the customer.
+    example: "Prefers email communication. Timezone UTC+2."
+
+  # v3.3 Extension Fields
+  change_windows:
+    type: list
+    required: false
+    description: Approved change windows for this customer per /policies/change-windows-freeze.md.
+    items:
+      environment:
+        type: string
+        required: true
+        description: Environment the window applies to.
+        enum: [dev, test, prod]
+        example: "prod"
+      day_of_week:
+        type: string
+        required: true
+        description: Day of week for the change window.
+        example: "Tuesday"
+      start_time:
+        type: string
+        required: true
+        description: Window start time in customer local time (HH:MM).
+        example: "22:00"
+      end_time:
+        type: string
+        required: true
+        description: Window end time in customer local time (HH:MM).
+        example: "06:00"
+
+  freeze_periods:
+    type: list
+    required: false
+    description: Defined freeze periods when no changes are permitted per /policies/change-windows-freeze.md.
+    items:
+      name:
+        type: string
+        required: true
+        description: Name of the freeze period.
+        example: "Year-End Close"
+      start_date:
+        type: string
+        required: true
+        description: ISO-8601 start date of the freeze.
+        example: "2026-12-20"
+      end_date:
+        type: string
+        required: true
+        description: ISO-8601 end date of the freeze.
+        example: "2027-01-05"
+      environments:
+        type: list
+        required: true
+        description: Environments affected by the freeze.
+        items:
+          type: string
+          enum: [dev, test, prod]
+        example: [test, prod]

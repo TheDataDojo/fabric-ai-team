@@ -1,0 +1,408 @@
+{
+  "name": "pl_metadata_driven_ingest",
+  "properties": {
+    "description": "Metadata-driven ingestion pipeline that reads configuration from a config table and executes bronze ingestion for each entity.",
+    "activities": [
+      {
+        "name": "Lookup_IngestionConfig",
+        "type": "Lookup",
+        "dependsOn": [],
+        "policy": {
+          "timeout": "0.00:10:00",
+          "retry": 2,
+          "retryIntervalInSeconds": 30,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "source": {
+            "type": "LakehouseTableSource",
+            "sqlReaderQuery": {
+              "value": "SELECT entity_name, source_table, load_type, watermark_column, last_watermark_value, is_active FROM @{pipeline().parameters.config_table_path} WHERE source_system = '@{pipeline().parameters.source_system}' AND is_active = true",
+              "type": "Expression"
+            }
+          },
+          "firstRowOnly": false
+        }
+      },
+      {
+        "name": "ForEach_EntityIngest",
+        "type": "ForEach",
+        "dependsOn": [
+          {
+            "activity": "Lookup_IngestionConfig",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "typeProperties": {
+          "isSequential": false,
+          "batchCount": 10,
+          "items": {
+            "value": "@activity('Lookup_IngestionConfig').output.value",
+            "type": "Expression"
+          },
+          "activities": [
+            {
+              "name": "If_LoadType",
+              "type": "IfCondition",
+              "dependsOn": [],
+              "typeProperties": {
+                "expression": {
+                  "value": "@equals(item().load_type, 'full')",
+                  "type": "Expression"
+                },
+                "ifTrueActivities": [
+                  {
+                    "name": "Notebook_BronzeIngestFull",
+                    "type": "TridentNotebook",
+                    "dependsOn": [],
+                    "policy": {
+                      "timeout": "0.02:00:00",
+                      "retry": 1,
+                      "retryIntervalInSeconds": 60,
+                      "secureOutput": false,
+                      "secureInput": false
+                    },
+                    "typeProperties": {
+                      "notebookId": "nb_bronze_ingest_full",
+                      "parameters": {
+                        "source_system": {
+                          "value": {
+                            "value": "@pipeline().parameters.source_system",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "source_table": {
+                          "value": {
+                            "value": "@item().source_table",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "entity_name": {
+                          "value": {
+                            "value": "@item().entity_name",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "bronze_lakehouse": {
+                          "value": {
+                            "value": "@pipeline().parameters.bronze_lakehouse",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "batch_id": {
+                          "value": {
+                            "value": "@pipeline().parameters.batch_id",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "ifFalseActivities": [
+                  {
+                    "name": "Notebook_BronzeIngestIncremental",
+                    "type": "TridentNotebook",
+                    "dependsOn": [],
+                    "policy": {
+                      "timeout": "0.02:00:00",
+                      "retry": 1,
+                      "retryIntervalInSeconds": 60,
+                      "secureOutput": false,
+                      "secureInput": false
+                    },
+                    "typeProperties": {
+                      "notebookId": "nb_bronze_ingest_incremental",
+                      "parameters": {
+                        "source_system": {
+                          "value": {
+                            "value": "@pipeline().parameters.source_system",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "source_table": {
+                          "value": {
+                            "value": "@item().source_table",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "entity_name": {
+                          "value": {
+                            "value": "@item().entity_name",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "bronze_lakehouse": {
+                          "value": {
+                            "value": "@pipeline().parameters.bronze_lakehouse",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "batch_id": {
+                          "value": {
+                            "value": "@pipeline().parameters.batch_id",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "watermark_column": {
+                          "value": {
+                            "value": "@item().watermark_column",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        },
+                        "last_watermark_value": {
+                          "value": {
+                            "value": "@item().last_watermark_value",
+                            "type": "Expression"
+                          },
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "name": "Log_EntitySuccess",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "If_LoadType",
+                  "dependencyConditions": [
+                    "Succeeded"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.00:05:00",
+                "retry": 0,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "nb_log_pipeline_event",
+                "parameters": {
+                  "pipeline_name": {
+                    "value": "pl_metadata_driven_ingest",
+                    "type": "string"
+                  },
+                  "entity_name": {
+                    "value": {
+                      "value": "@item().entity_name",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "batch_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.batch_id",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "status": {
+                    "value": "SUCCESS",
+                    "type": "string"
+                  },
+                  "message": {
+                    "value": {
+                      "value": "@concat('Ingestion completed for ', item().entity_name)",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            {
+              "name": "Log_EntityFailure",
+              "type": "TridentNotebook",
+              "dependsOn": [
+                {
+                  "activity": "If_LoadType",
+                  "dependencyConditions": [
+                    "Failed"
+                  ]
+                }
+              ],
+              "policy": {
+                "timeout": "0.00:05:00",
+                "retry": 0,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "nb_log_pipeline_event",
+                "parameters": {
+                  "pipeline_name": {
+                    "value": "pl_metadata_driven_ingest",
+                    "type": "string"
+                  },
+                  "entity_name": {
+                    "value": {
+                      "value": "@item().entity_name",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "batch_id": {
+                    "value": {
+                      "value": "@pipeline().parameters.batch_id",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "status": {
+                    "value": "FAILED",
+                    "type": "string"
+                  },
+                  "message": {
+                    "value": {
+                      "value": "@concat('Ingestion failed for ', item().entity_name, ': ', activity('If_LoadType').output.errors[0].Message)",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Log_PipelineSuccess",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "ForEach_EntityIngest",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_metadata_driven_ingest",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": "ALL",
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@pipeline().parameters.batch_id",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "SUCCESS",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Metadata-driven ingestion completed for source_system=', pipeline().parameters.source_system)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Log_PipelineFailure",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "ForEach_EntityIngest",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_metadata_driven_ingest",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": "ALL",
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@pipeline().parameters.batch_id",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "FAILED",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Metadata-driven ingestion pipeline failed for source_system=', pipeline().parameters.source_system)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "source_system": {
+        "type": "string"
+      },
+      "config_table_path": {
+        "type": "string"
+      },
+      "bronze_lakehouse": {
+        "type": "string"
+      },
+      "batch_id": {
+        "type": "string"
+      }
+    },
+    "annotations": [
+      "metadata-driven",
+      "bronze",
+      "ingestion"
+    ],
+    "lastModifiedByObjectId": "00000000-0000-0000-0000-000000000000",
+    "lastPublishTime": "2026-03-24T00:00:00Z"
+  }
+}

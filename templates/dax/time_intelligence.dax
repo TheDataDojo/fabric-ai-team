@@ -1,0 +1,143 @@
+// ============================================================================
+// TIME INTELLIGENCE MEASURES
+// ============================================================================
+// Prerequisites:
+//   - A date dimension table named 'dim_date' marked as a date table
+//   - dim_date[date] column marked as the date column
+//   - A relationship between your fact table and dim_date[date]
+//
+// Adaptation:
+//   - Replace [Base Measure] with your actual measure (e.g., [Total Sales])
+//   - Replace 'dim_date'[date] with your date table/column if named differently
+//   - Fiscal year variants use a fiscal year end month parameter (default: June)
+// ============================================================================
+
+// --- Year-to-Date -----------------------------------------------------------
+// Accumulates [Base Measure] from the start of the calendar year to the
+// current date context. Respects any filters on other dimensions.
+YTD Measure =
+    TOTALYTD( [Base Measure], 'dim_date'[date] )
+
+// --- Quarter-to-Date --------------------------------------------------------
+// Accumulates from the start of the current calendar quarter.
+QTD Measure =
+    TOTALQTD( [Base Measure], 'dim_date'[date] )
+
+// --- Month-to-Date ----------------------------------------------------------
+// Accumulates from the 1st of the current month to the current date context.
+MTD Measure =
+    TOTALMTD( [Base Measure], 'dim_date'[date] )
+
+// --- Same Period Last Year ---------------------------------------------------
+// Shifts the entire date filter context back by exactly one year.
+// Useful as a building block for YoY comparisons.
+SPLY Measure =
+    CALCULATE(
+        [Base Measure],
+        SAMEPERIODLASTYEAR( 'dim_date'[date] )
+    )
+
+// --- Year-over-Year Absolute -------------------------------------------------
+// The absolute difference between the current period and the same period
+// one year ago. Positive values indicate growth.
+YoY Measure =
+    VAR _current = [Base Measure]
+    VAR _prior  = [SPLY Measure]
+    RETURN
+        _current - _prior
+
+// --- Year-over-Year Percentage -----------------------------------------------
+// Expresses the year-over-year change as a ratio of the prior-year value.
+// Returns BLANK when the prior year has no data to avoid division by zero.
+YoY% Measure =
+    VAR _current = [Base Measure]
+    VAR _prior  = [SPLY Measure]
+    RETURN
+        DIVIDE( _current - _prior, _prior )
+
+// --- Previous Month ----------------------------------------------------------
+// Returns [Base Measure] evaluated over the previous calendar month.
+// PREVIOUSMONTH shifts the date filter back by one full month.
+Previous Month Measure =
+    CALCULATE(
+        [Base Measure],
+        PREVIOUSMONTH( 'dim_date'[date] )
+    )
+
+// --- Previous Quarter --------------------------------------------------------
+// Returns [Base Measure] evaluated over the previous calendar quarter.
+Previous Quarter Measure =
+    CALCULATE(
+        [Base Measure],
+        PREVIOUSQUARTER( 'dim_date'[date] )
+    )
+
+// --- Rolling 3-Month Average -------------------------------------------------
+// Averages [Base Measure] over the trailing 3 months from the last date
+// in the current filter context. DATESINPERIOD generates the rolling window.
+Rolling 3M Avg =
+    CALCULATE(
+        [Base Measure],
+        DATESINPERIOD( 'dim_date'[date], MAX( 'dim_date'[date] ), -3, MONTH )
+    ) / 3
+
+// --- Rolling 6-Month Average -------------------------------------------------
+Rolling 6M Avg =
+    CALCULATE(
+        [Base Measure],
+        DATESINPERIOD( 'dim_date'[date], MAX( 'dim_date'[date] ), -6, MONTH )
+    ) / 6
+
+// --- Rolling 12-Month Average ------------------------------------------------
+// Also known as a Trailing Twelve Month (TTM) average.
+Rolling 12M Avg =
+    CALCULATE(
+        [Base Measure],
+        DATESINPERIOD( 'dim_date'[date], MAX( 'dim_date'[date] ), -12, MONTH )
+    ) / 12
+
+// --- Month-to-Date Last Year -------------------------------------------------
+// Computes the MTD accumulation but shifted back one year. Useful for
+// comparing this month's progress against where we stood last year.
+MTD Last Year =
+    TOTALMTD(
+        CALCULATE(
+            [Base Measure],
+            SAMEPERIODLASTYEAR( 'dim_date'[date] )
+        ),
+        'dim_date'[date]
+    )
+
+// --- Fiscal Year-to-Date -----------------------------------------------------
+// Uses a fiscal year ending in June (6). Change the "6/30" string to match
+// your organization's fiscal year end, e.g., "3/31" for March fiscal year end.
+Fiscal YTD Measure =
+    TOTALYTD( [Base Measure], 'dim_date'[date], "6/30" )
+
+// --- Fiscal QTD --------------------------------------------------------------
+// TOTALQTD does not accept a year-end argument directly. Instead we build
+// the fiscal quarter boundary manually with DATESQTD over a fiscal calendar.
+// The simplest approach: add a fiscal_quarter_start column to dim_date,
+// then use FILTER. Below uses the built-in TOTALQTD on a fiscal date column.
+Fiscal QTD Measure =
+    CALCULATE(
+        [Base Measure],
+        DATESQTD( 'dim_date'[fiscal_date] )
+    )
+
+// --- Fiscal Same Period Last Year --------------------------------------------
+// Shifts the date context back by one fiscal year. Assumes dim_date contains
+// a fiscal_year_offset column or that the fiscal calendar aligns with
+// SAMEPERIODLASTYEAR's 12-month shift (which it does for standard fiscal years).
+Fiscal SPLY Measure =
+    CALCULATE(
+        [Base Measure],
+        SAMEPERIODLASTYEAR( 'dim_date'[date] )
+    )
+
+// --- Fiscal Year-over-Year % -------------------------------------------------
+Fiscal YoY% Measure =
+    VAR _current = [Fiscal YTD Measure]
+    VAR _prior   = CALCULATE( [Fiscal YTD Measure], SAMEPERIODLASTYEAR( 'dim_date'[date] ) )
+    RETURN
+        DIVIDE( _current - _prior, _prior )

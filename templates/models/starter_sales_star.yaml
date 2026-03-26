@@ -1,0 +1,274 @@
+# =============================================================================
+# Sales Star Schema – Starter Template
+# Grain: one row per sales transaction line item
+# =============================================================================
+#
+# Mermaid ER diagram (paste into any Mermaid renderer):
+#
+# ```mermaid
+# erDiagram
+#     fact_sales }o--|| dim_date      : "date_key"
+#     fact_sales }o--|| dim_customer  : "customer_key"
+#     fact_sales }o--|| dim_product   : "product_key"
+#     fact_sales }o--|| dim_store     : "store_key"
+#     fact_sales }o--|| dim_employee  : "employee_key"
+#
+#     fact_sales {
+#         int date_key
+#         int customer_key
+#         int product_key
+#         int store_key
+#         int employee_key
+#         string order_number
+#         int line_number
+#         int quantity
+#         decimal unit_price
+#         decimal discount_amount
+#         decimal net_amount
+#         decimal tax_amount
+#         decimal gross_amount
+#         timestamp _loaded_at
+#         string _load_batch_id
+#     }
+#     dim_customer {
+#         int customer_key PK
+#         string customer_id
+#         string name
+#         string email
+#         string segment
+#         string region
+#         string city
+#         string state
+#         string country
+#         date created_date
+#     }
+#     dim_product {
+#         int product_key PK
+#         string product_id
+#         string name
+#         string category
+#         string subcategory
+#         string brand
+#         decimal unit_cost
+#         decimal list_price
+#         string status
+#     }
+#     dim_store {
+#         int store_key PK
+#         string store_id
+#         string store_name
+#         string store_type
+#         string address
+#         string city
+#         string state
+#         string country
+#         string region
+#         date open_date
+#     }
+#     dim_employee {
+#         int employee_key PK
+#         string employee_id
+#         string name
+#         string role
+#         string department
+#         date hire_date
+#         string manager_id
+#         string status
+#     }
+# ```
+
+schema_name: sales_star
+description: >
+  Retail / e-commerce sales star schema.  Each fact row represents a single
+  line item on a sales order, enabling analysis by date, customer, product,
+  store, and salesperson.
+
+# ---------------------------------------------------------------------------
+# Fact table
+# ---------------------------------------------------------------------------
+fact_table:
+  name: fact_sales
+  grain: "One row per sales transaction line item (order + line combination)"
+  lakehouse_destination: gold.sales.fact_sales
+
+  measures:
+    - name: quantity
+      data_type: int
+      description: "Number of units sold on this line"
+      example: 3
+    - name: unit_price
+      data_type: "decimal(18,4)"
+      description: "Selling price per unit after negotiation, before discounts"
+      example: 29.9900
+    - name: discount_amount
+      data_type: "decimal(18,4)"
+      description: "Total discount applied to this line item"
+      example: 5.0000
+    - name: net_amount
+      data_type: "decimal(18,4)"
+      description: "quantity * unit_price - discount_amount"
+      example: 84.9700
+    - name: tax_amount
+      data_type: "decimal(18,4)"
+      description: "Tax charged on net_amount"
+      example: 7.2200
+    - name: gross_amount
+      data_type: "decimal(18,4)"
+      description: "net_amount + tax_amount; total amount billed"
+      example: 92.1900
+
+  dimension_keys:
+    - name: date_key
+      data_type: int
+      references: dim_date.date_key
+      description: "Transaction date in YYYYMMDD integer format"
+      example: 20260115
+    - name: customer_key
+      data_type: int
+      references: dim_customer.customer_key
+      description: "Surrogate key for the purchasing customer"
+    - name: product_key
+      data_type: int
+      references: dim_product.product_key
+      description: "Surrogate key for the product sold"
+    - name: store_key
+      data_type: int
+      references: dim_store.store_key
+      description: "Surrogate key for the selling location"
+    - name: employee_key
+      data_type: int
+      references: dim_employee.employee_key
+      description: "Surrogate key for the salesperson or cashier"
+
+  degenerate_dimensions:
+    - name: order_number
+      data_type: "string"
+      description: "Source system order identifier, kept on the fact for drill-through"
+      example: "ORD-2026-004821"
+    - name: line_number
+      data_type: int
+      description: "Line number within the order"
+      example: 2
+
+  audit_columns:
+    - name: _loaded_at
+      data_type: timestamp
+      description: "UTC timestamp when this row was written to the lakehouse"
+      example: "2026-01-16T03:22:45Z"
+    - name: _load_batch_id
+      data_type: string
+      description: "Pipeline run ID that produced this row, for lineage tracing"
+      example: "run-20260116-032200"
+
+# ---------------------------------------------------------------------------
+# Dimension tables
+# ---------------------------------------------------------------------------
+dimensions:
+  - name: dim_customer
+    scd_type: 2
+    scd_type_rationale: >
+      Customer segment, region, and address change over time and
+      analysts need to attribute revenue to the segment at the time of sale.
+    tracked_columns_type2:
+      - segment
+      - region
+      - city
+      - state
+      - country
+    overwritten_columns_type1:
+      - name
+      - email
+    surrogate_key: customer_key
+    natural_key: customer_id
+    lakehouse_destination: gold.sales.dim_customer
+    columns:
+      - { name: customer_key,  data_type: int,    description: "Surrogate key (auto-generated)" }
+      - { name: customer_id,   data_type: string, description: "Natural key from source CRM",       example: "CUST-00482" }
+      - { name: name,          data_type: string, description: "Full name of the customer",          example: "Jane Moyo" }
+      - { name: email,         data_type: string, description: "Primary email address",              example: "jane.moyo@example.com" }
+      - { name: segment,       data_type: string, description: "Market segment: Consumer, Corporate, SMB", example: "Corporate" }
+      - { name: region,        data_type: string, description: "Sales region",                       example: "Southern Africa" }
+      - { name: city,          data_type: string, description: "City of primary address",            example: "Johannesburg" }
+      - { name: state,         data_type: string, description: "State or province",                  example: "Gauteng" }
+      - { name: country,       data_type: string, description: "Country code ISO 3166-1 alpha-2",   example: "ZA" }
+      - { name: created_date,  data_type: date,   description: "Date customer record was created",   example: "2023-06-15" }
+
+  - name: dim_product
+    scd_type: 1
+    scd_type_rationale: >
+      Product attributes are corrected in place; historical pricing is captured
+      on the fact row (unit_price), so SCD2 is unnecessary here.
+    surrogate_key: product_key
+    natural_key: product_id
+    lakehouse_destination: gold.sales.dim_product
+    columns:
+      - { name: product_key,  data_type: int,           description: "Surrogate key" }
+      - { name: product_id,   data_type: string,        description: "Source SKU",              example: "SKU-10234" }
+      - { name: name,         data_type: string,        description: "Product display name",    example: "Wireless Mouse Pro" }
+      - { name: category,     data_type: string,        description: "Top-level category",      example: "Electronics" }
+      - { name: subcategory,  data_type: string,        description: "Second-level category",   example: "Peripherals" }
+      - { name: brand,        data_type: string,        description: "Brand or manufacturer",   example: "Logitech" }
+      - { name: unit_cost,    data_type: "decimal(18,4)", description: "Current standard cost", example: 12.5000 }
+      - { name: list_price,   data_type: "decimal(18,4)", description: "Current list price",    example: 34.9900 }
+      - { name: status,       data_type: string,        description: "Active, Discontinued, or Pending", example: "Active" }
+
+  - name: dim_store
+    scd_type: 1
+    scd_type_rationale: "Store attributes rarely change; corrections are overwritten."
+    surrogate_key: store_key
+    natural_key: store_id
+    lakehouse_destination: gold.sales.dim_store
+    columns:
+      - { name: store_key,   data_type: int,    description: "Surrogate key" }
+      - { name: store_id,    data_type: string, description: "Source store code",        example: "STR-042" }
+      - { name: store_name,  data_type: string, description: "Friendly store name",      example: "Sandton City" }
+      - { name: store_type,  data_type: string, description: "Retail, Outlet, Online",   example: "Retail" }
+      - { name: address,     data_type: string, description: "Street address",            example: "163 Rivonia Rd" }
+      - { name: city,        data_type: string, description: "City",                      example: "Sandton" }
+      - { name: state,       data_type: string, description: "State or province",         example: "Gauteng" }
+      - { name: country,     data_type: string, description: "Country ISO code",          example: "ZA" }
+      - { name: region,      data_type: string, description: "Internal sales region",     example: "Southern Africa" }
+      - { name: open_date,   data_type: date,   description: "Date the store opened",     example: "2019-03-01" }
+
+  - name: dim_employee
+    scd_type: 1
+    scd_type_rationale: >
+      Employee role and department changes are infrequent; if history is needed
+      later, promote to SCD2 and add effective_date / expiry_date columns.
+    surrogate_key: employee_key
+    natural_key: employee_id
+    lakehouse_destination: gold.sales.dim_employee
+    columns:
+      - { name: employee_key,  data_type: int,    description: "Surrogate key" }
+      - { name: employee_id,   data_type: string, description: "HR system ID",            example: "EMP-1087" }
+      - { name: name,          data_type: string, description: "Full name",                example: "Thabo Nkosi" }
+      - { name: role,          data_type: string, description: "Job title",                example: "Sales Associate" }
+      - { name: department,    data_type: string, description: "Department name",           example: "Retail Sales" }
+      - { name: hire_date,     data_type: date,   description: "Employment start date",     example: "2021-08-16" }
+      - { name: manager_id,    data_type: string, description: "employee_id of direct manager", example: "EMP-0432" }
+      - { name: status,        data_type: string, description: "Active, On Leave, Terminated",  example: "Active" }
+
+# ---------------------------------------------------------------------------
+# Relationships
+# ---------------------------------------------------------------------------
+relationships:
+  - fact: fact_sales.date_key
+    dimension: dim_date.date_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_sales.customer_key
+    dimension: dim_customer.customer_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_sales.product_key
+    dimension: dim_product.product_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_sales.store_key
+    dimension: dim_store.store_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_sales.employee_key
+    dimension: dim_employee.employee_key
+    cardinality: "many-to-one"
+    required: false

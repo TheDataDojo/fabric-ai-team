@@ -1,0 +1,93 @@
+# Approval Record Schema
+# Captures a single approval decision at a quality gate.
+schema_version: "1.0.0"
+schema_name: approval-record
+description: >
+  Records an approval request and its outcome at a specific quality gate.
+  Supports approved, denied, and conditional decisions.
+
+fields:
+  approval_id:
+    type: string
+    required: true
+    description: Unique identifier for this approval record.
+    example: "apv-2025-0042-G2"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the request requiring approval.
+    example: "req-2025-0042"
+
+  gate:
+    type: string
+    required: true
+    description: Quality gate at which approval is requested.
+    enum: [G0, G1, G2, G3, G4, G5]
+    example: "G2"
+
+  environment:
+    type: string
+    required: true
+    description: Target environment for the approval.
+    enum: [dev, test, prod]
+    example: "prod"
+
+  risk_triggers:
+    type: list
+    required: false
+    description: Risk factors that triggered the need for approval.
+    items:
+      type: string
+    example: ["pii_detected", "cross_workspace", "production_deployment"]
+
+  decision:
+    type: string
+    required: true
+    description: The approval outcome.
+    enum: [approved, denied, conditional]
+    example: "approved"
+
+  approver:
+    type: string
+    required: true
+    description: Identity of the person or role that made the decision.
+    example: "jane.doe@contoso.com"
+
+  requested_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when approval was requested.
+    example: "2025-11-11T10:00:00Z"
+
+  decided_at:
+    type: string
+    required: false
+    description: ISO-8601 timestamp when the decision was made.
+    example: "2025-11-11T11:30:00Z"
+
+  conditions:
+    type: list
+    required: false
+    description: Conditions that must be met for a conditional approval.
+    items:
+      type: string
+    example: ["Run regression tests before production deploy", "Add row-level security"]
+
+  expiry:
+    type: string
+    required: false
+    description: ISO-8601 timestamp after which this approval expires.
+    example: "2025-11-18T11:30:00Z"
+
+  denial_reason:
+    type: string
+    required: false
+    description: Explanation if the approval was denied.
+    example: "Insufficient test coverage for PII columns."
+
+  notes:
+    type: string
+    required: false
+    description: Additional context or commentary from the approver.
+    example: "Approved with the understanding that RLS will be added in phase 2."

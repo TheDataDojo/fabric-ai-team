@@ -1,0 +1,132 @@
+# Execution State Schema
+# Tracks runtime state of a request as it moves through capabilities.
+schema_version: "1.0.0"
+schema_name: execution-state
+description: >
+  Mutable runtime state for a request, updated as execution progresses
+  through capabilities, gates, and retries.
+
+fields:
+  request_id:
+    type: string
+    required: true
+    description: Reference to the request being executed.
+    example: "req-2025-0042"
+
+  current_state:
+    type: string
+    required: true
+    description: >
+      Current lifecycle state mirroring the 12 canonical request states.
+    enum:
+      - received
+      - triaged
+      - waiting_for_context
+      - planned
+      - awaiting_approval
+      - executing
+      - qa_failed
+      - blocked
+      - ready_for_delivery
+      - delivered
+      - closed
+      - cancelled
+    example: "executing"
+
+  current_capability:
+    type: string
+    required: false
+    description: The capability currently being executed.
+    example: "fabric-engineer"
+
+  current_step:
+    type: string
+    required: false
+    description: The specific step within the current capability.
+    example: "create_bronze_table"
+
+  checkpoint_ref:
+    type: string
+    required: false
+    description: Reference to the latest checkpoint for resume.
+    example: "chk-2025-0042-003"
+
+  started_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when execution began.
+    example: "2025-11-11T08:00:00Z"
+
+  updated_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp of the last state change.
+    example: "2025-11-11T09:45:00Z"
+
+  retry_count:
+    type: integer
+    required: true
+    description: Number of retries attempted so far.
+    example: 0
+
+  max_retries:
+    type: integer
+    required: true
+    description: Maximum number of retries allowed before escalation.
+    example: 3
+
+  error_context:
+    type: object
+    required: false
+    description: Details about the most recent error, if any.
+    fields:
+      error_code:
+        type: string
+        required: true
+        description: Machine-readable error code.
+        example: "FABRIC_API_TIMEOUT"
+      message:
+        type: string
+        required: true
+        description: Human-readable error message.
+        example: "Fabric REST API timed out after 120 seconds."
+      occurred_at:
+        type: string
+        required: true
+        description: ISO-8601 timestamp of the error.
+        example: "2025-11-11T09:44:00Z"
+      stack_trace:
+        type: string
+        required: false
+        description: Technical stack trace for debugging.
+        example: "TimeoutError at api_client.py:42"
+
+  blocked_reason:
+    type: string
+    required: false
+    description: Explanation of why execution is blocked.
+    example: "Waiting for customer to grant workspace contributor role."
+
+  artifacts_produced:
+    type: list
+    required: false
+    description: List of artifact references produced so far.
+    items:
+      type: string
+    example: ["artifact-bronze-salesorder", "artifact-bronze-salesorderline"]
+
+  next_actions:
+    type: list
+    required: false
+    description: Ordered list of actions to execute next.
+    items:
+      capability:
+        type: string
+        required: true
+        description: Capability to invoke.
+        example: "semantic-modeler"
+      action:
+        type: string
+        required: true
+        description: Action within the capability.
+        example: "build_silver_model"

@@ -1,0 +1,96 @@
+# Decision Log Schema
+# Records significant decisions made during request execution.
+schema_version: "1.0.0"
+schema_name: decision-log
+description: >
+  Captures decisions, their rationale, alternatives considered,
+  and traceability back to assumptions and requests.
+
+fields:
+  decision_id:
+    type: string
+    required: true
+    description: Unique identifier for this decision.
+    example: "dec-001"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the request this decision applies to.
+    example: "req-2025-0042"
+
+  decision_text:
+    type: string
+    required: true
+    description: Clear statement of the decision made.
+    example: "Use incremental refresh via watermark column instead of full load."
+
+  rationale:
+    type: string
+    required: true
+    description: Reasoning behind the decision.
+    example: "Full load would exceed capacity limits given 50M+ rows."
+
+  alternatives_considered:
+    type: list
+    required: false
+    description: Options that were evaluated but not chosen.
+    items:
+      option:
+        type: string
+        required: true
+        description: Description of the alternative.
+        example: "Full load with partitioned staging tables."
+      reason_rejected:
+        type: string
+        required: true
+        description: Why this alternative was not selected.
+        example: "Would require F128 capacity and double the ingestion window."
+
+  decided_by:
+    type: string
+    required: true
+    description: Agent or person who made the decision.
+    example: "fabric-engineer"
+
+  decided_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the decision was made.
+    example: "2025-11-11T09:00:00Z"
+
+  category:
+    type: string
+    required: true
+    description: Area the decision relates to.
+    enum:
+      - architecture
+      - data_model
+      - performance
+      - security
+      - tooling
+      - process
+      - scope
+      - other
+    example: "architecture"
+
+  impact:
+    type: string
+    required: true
+    description: Assessed impact level of this decision.
+    enum: [high, medium, low]
+    example: "high"
+
+  reversible:
+    type: boolean
+    required: true
+    description: Whether this decision can be reversed without major rework.
+    example: true
+
+  related_assumptions:
+    type: list
+    required: false
+    description: Assumption IDs that informed or are affected by this decision.
+    items:
+      type: string
+    example: ["asm-001", "asm-003"]

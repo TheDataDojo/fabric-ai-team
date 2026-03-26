@@ -1,0 +1,155 @@
+# Impact Analysis Report Schema
+# Captures change impact analysis results including dependency graph and blast radius.
+schema_version: "1.0.0"
+schema_name: impact-analysis-report
+description: >
+  Records the results of a change impact analysis including dependency graph
+  traversal, per-asset risk assessment, and blast radius classification.
+
+fields:
+  report_id:
+    type: string
+    required: true
+    description: Unique identifier for this impact analysis report.
+    example: "IMP-req-2025-0042-001"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the parent request.
+    example: "req-2025-0042"
+
+  change_target:
+    type: object
+    required: true
+    description: The asset being changed.
+    fields:
+      name:
+        type: string
+        required: true
+        description: Asset name.
+        example: "dim_customer"
+      type:
+        type: string
+        required: true
+        description: Asset type.
+        example: "lakehouse_table"
+      workspace:
+        type: string
+        required: true
+        description: Workspace containing the asset.
+        example: "ws_contoso_dev"
+
+  dependency_graph_results:
+    type: list
+    required: true
+    description: Assets discovered in the dependency graph.
+    items:
+      asset_name:
+        type: string
+        required: true
+        description: Dependent asset name.
+        example: "fact_sales_orders"
+      asset_type:
+        type: string
+        required: true
+        description: Dependent asset type.
+        example: "lakehouse_table"
+      relationship:
+        type: string
+        required: true
+        description: Nature of the dependency.
+        example: "foreign_key_reference"
+      direction:
+        type: string
+        required: true
+        description: Direction of the dependency relative to the change target.
+        enum:
+          - upstream
+          - downstream
+        example: "downstream"
+
+  affected_assets_by_type:
+    type: object
+    required: true
+    description: Count of affected assets by type.
+    fields:
+      notebooks:
+        type: integer
+        required: true
+        description: Number of affected notebooks.
+        example: 3
+      pipelines:
+        type: integer
+        required: true
+        description: Number of affected pipelines.
+        example: 1
+      tables:
+        type: integer
+        required: true
+        description: Number of affected tables.
+        example: 5
+      semantic_models:
+        type: integer
+        required: true
+        description: Number of affected semantic models.
+        example: 1
+      reports:
+        type: integer
+        required: true
+        description: Number of affected reports.
+        example: 2
+
+  risk_per_asset:
+    type: list
+    required: true
+    description: Risk assessment per affected asset.
+    items:
+      asset_name:
+        type: string
+        required: true
+        description: Asset name.
+        example: "fact_sales_orders"
+      risk_level:
+        type: string
+        required: true
+        description: Assessed risk level.
+        enum:
+          - none
+          - low
+          - medium
+          - high
+          - critical
+        example: "medium"
+      impact_description:
+        type: string
+        required: true
+        description: Description of the potential impact.
+        example: "Foreign key to dim_customer will need updating if surrogate key generation changes."
+
+  approval_implication:
+    type: string
+    required: true
+    description: How the impact analysis affects approval requirements.
+    enum:
+      - no_change
+      - elevated_approval
+      - blocking
+    example: "elevated_approval"
+
+  blast_radius:
+    type: string
+    required: true
+    description: Overall blast radius classification.
+    enum:
+      - isolated
+      - contained
+      - cross_domain
+      - cross_project
+    example: "contained"
+
+  generated_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the analysis was generated.
+    example: "2026-03-25T09:30:00Z"

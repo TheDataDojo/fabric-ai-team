@@ -1,0 +1,139 @@
+// ============================================================================
+// RUNNING TOTAL AND CUMULATIVE MEASURES
+// ============================================================================
+// Prerequisites:
+//   - A date dimension table 'dim_date' marked as a date table
+//   - dim_date[date] as the date column with an active relationship to facts
+//   - Replace [Base Measure] with your actual measure (e.g., [Total Sales])
+//   - Replace [Base Count Measure] with a COUNT-based measure where needed
+// ============================================================================
+
+// --- Running Total within Current Year (YTD pattern) -------------------------
+// DATESYTD returns all dates from Jan 1 of the current year up to the
+// latest date in filter context. This resets to zero at each new year.
+Running Total YTD =
+    CALCULATE(
+        [Base Measure],
+        DATESYTD( 'dim_date'[date] )
+    )
+
+// --- Running Total across All Time -------------------------------------------
+// Uses FILTER over ALLSELECTED to keep user slicer selections but remove
+// the date filter above the current row, then re-applies dates up to the
+// current maximum date. This never resets at year boundaries.
+Running Total All Time =
+    VAR _maxDate = MAX( 'dim_date'[date] )
+    RETURN
+        CALCULATE(
+            [Base Measure],
+            FILTER(
+                ALLSELECTED( 'dim_date'[date] ),
+                'dim_date'[date] <= _maxDate
+            )
+        )
+
+// --- Running Average ---------------------------------------------------------
+// Cumulative average: total value divided by the count of distinct periods
+// that have elapsed. Here we count distinct months; adjust the granularity
+// column (e.g., dim_date[year_month_key]) to match your reporting grain.
+Running Average =
+    VAR _maxDate = MAX( 'dim_date'[date] )
+    VAR _totalValue =
+        CALCULATE(
+            [Base Measure],
+            FILTER(
+                ALLSELECTED( 'dim_date'[date] ),
+                'dim_date'[date] <= _maxDate
+            )
+        )
+    VAR _periodCount =
+        CALCULATE(
+            DISTINCTCOUNT( 'dim_date'[year_month_key] ),
+            FILTER(
+                ALLSELECTED( 'dim_date'[date] ),
+                'dim_date'[date] <= _maxDate
+            )
+        )
+    RETURN
+        DIVIDE( _totalValue, _periodCount )
+
+// --- Running Count -----------------------------------------------------------
+// Accumulates a count-based measure over time. Useful for tracking
+// total orders placed, tickets closed, etc., up to each period.
+Running Count =
+    VAR _maxDate = MAX( 'dim_date'[date] )
+    RETURN
+        CALCULATE(
+            [Base Count Measure],
+            FILTER(
+                ALLSELECTED( 'dim_date'[date] ),
+                'dim_date'[date] <= _maxDate
+            )
+        )
+
+// --- Percentage of Grand Total -----------------------------------------------
+// ALLSELECTED removes the current row context for the date while keeping
+// slicer filters from the report page. The result is the share of each
+// period relative to the visible grand total.
+Pct of Grand Total =
+    DIVIDE(
+        [Base Measure],
+        CALCULATE( [Base Measure], ALLSELECTED( 'dim_date'[date] ) )
+    )
+
+// --- Percentage of Parent (hierarchical) -------------------------------------
+// ISINSCOPE tests which level of a hierarchy is active. When the user
+// drills from year to quarter to month, this measure computes the share
+// relative to the parent level. Adjust the column references to match
+// your hierarchy columns in dim_date.
+Pct of Parent =
+    VAR _value = [Base Measure]
+    VAR _parentValue =
+        IF(
+            ISINSCOPE( 'dim_date'[month_name] ),
+            // Month is visible -> parent is quarter
+            CALCULATE( [Base Measure], ALLEXCEPT( 'dim_date', 'dim_date'[calendar_year], 'dim_date'[calendar_quarter] ) ),
+            IF(
+                ISINSCOPE( 'dim_date'[calendar_quarter] ),
+                // Quarter is visible -> parent is year
+                CALCULATE( [Base Measure], ALLEXCEPT( 'dim_date', 'dim_date'[calendar_year] ) ),
+                // Year level -> parent is grand total
+                CALCULATE( [Base Measure], ALLSELECTED( 'dim_date' ) )
+            )
+        )
+    RETURN
+        DIVIDE( _value, _parentValue )
+
+// --- Cumulative Distinct Count -----------------------------------------------
+// Counting distinct items (e.g., unique customers) cumulatively is non-trivial
+// because DISTINCTCOUNT is not additive. We use CALCULATETABLE to build a
+// table of all transactions up to the current date, then count distinct IDs
+// from that expanded set.
+// Replace 'fact_sales' and fact_sales[customer_id] with your table/column.
+Cumulative Distinct Customers =
+    VAR _maxDate = MAX( 'dim_date'[date] )
+    VAR _allCustomers =
+        CALCULATETABLE(
+            VALUES( 'fact_sales'[customer_id] ),
+            FILTER(
+                ALLSELECTED( 'dim_date'[date] ),
+                'dim_date'[date] <= _maxDate
+            )
+        )
+    RETURN
+        COUNTROWS( _allCustomers )
+
+// --- Running Total with Reset by Category ------------------------------------
+// Resets the running total within each category (e.g., product group).
+// ALLEXCEPT keeps the category filter while clearing the date filter,
+// then re-applies dates up to the current row.
+Running Total by Category =
+    VAR _maxDate = MAX( 'dim_date'[date] )
+    RETURN
+        CALCULATE(
+            [Base Measure],
+            FILTER(
+                ALLEXCEPT( 'dim_date', 'dim_date'[calendar_year] ),
+                'dim_date'[date] <= _maxDate
+            )
+        )

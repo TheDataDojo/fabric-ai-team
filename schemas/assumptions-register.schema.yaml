@@ -1,0 +1,92 @@
+# Assumptions Register Schema
+# Tracks assumptions made during request analysis and execution.
+schema_version: "1.0.0"
+schema_name: assumptions-register
+description: >
+  Records assumptions made when information is incomplete or ambiguous.
+  Each assumption is tracked through validation or invalidation.
+
+fields:
+  assumption_id:
+    type: string
+    required: true
+    description: Unique identifier for this assumption.
+    example: "asm-001"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the request this assumption belongs to.
+    example: "req-2025-0042"
+
+  context:
+    type: string
+    required: true
+    description: The situation or phase in which the assumption was made.
+    example: "During bronze layer design for SalesOrder ingestion."
+
+  assumption_text:
+    type: string
+    required: true
+    description: Clear statement of what is being assumed.
+    example: "SalesOrder entity uses OrderId as the primary key."
+
+  confidence:
+    type: string
+    required: true
+    description: Level of confidence in this assumption.
+    enum: [high, medium, low]
+    example: "medium"
+
+  impact_if_wrong:
+    type: string
+    required: true
+    description: Severity of impact if the assumption turns out to be incorrect.
+    enum: [high, medium, low]
+    example: "high"
+
+  category:
+    type: string
+    required: true
+    description: Classification of the assumption area.
+    enum:
+      - data_model
+      - business_logic
+      - infrastructure
+      - security
+      - performance
+      - integration
+      - naming_convention
+      - other
+    example: "data_model"
+
+  status:
+    type: string
+    required: true
+    description: Current lifecycle status of the assumption.
+    enum: [active, validated, invalidated, superseded]
+    example: "active"
+
+  recorded_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the assumption was recorded.
+    example: "2025-11-10T10:30:00Z"
+
+  validated_at:
+    type: string
+    required: false
+    description: ISO-8601 timestamp when the assumption was validated or invalidated.
+    example: "2025-11-12T14:00:00Z"
+
+  validated_by:
+    type: string
+    required: false
+    description: Person or agent that validated the assumption.
+    example: "jane.doe@contoso.com"
+
+  resolution_notes:
+    type: string
+    required: false
+    description: Notes on how the assumption was resolved.
+    example: "Confirmed with customer that OrderId is the primary key."

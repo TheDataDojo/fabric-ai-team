@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mkdir -p skills policies workflows schemas templates/notebooks templates/pipelines templates/models templates/dax templates/docs templates/validation customers)",
+      "Bash(touch customers/.gitkeep)",
+      "Bash(wc:*)",
+      "Bash(echo \"EXIT:$?\")",
+      "Bash(for f:*)",
+      "Bash(do echo:*)",
+      "Read(//c/Users/blobemba/OneDrive - The Data Dojo/Intellicia/Claude/Fabric-AI-Dev-team/**)",
+      "Bash(done)"
+    ]
+  }
+}

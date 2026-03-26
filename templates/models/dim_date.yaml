@@ -1,0 +1,262 @@
+# =============================================================================
+# Date Dimension – Complete Definition
+# Role-playing dimension: reuse for order_date, ship_date, due_date, etc.
+# Typical range: 10 years back, 3 years forward from the current year.
+# =============================================================================
+
+dimension_name: dim_date
+description: >
+  Conformed date dimension shared across all star schemas.  Generate once
+  and reference via date_key (integer YYYYMMDD).  Fiscal calendar assumes
+  a March year-end; adjust fiscal_year_start_month below to match your org.
+lakehouse_destination: gold.common.dim_date
+scd_type: 0
+scd_type_rationale: "Dates are immutable; rows are generated, never updated."
+
+fiscal_year_start_month: 3  # March year-end; change to 7 for July, etc.
+
+columns:
+  # --- Primary key ---
+  - name: date_key
+    data_type: int
+    description: "Surrogate key in YYYYMMDD integer format"
+    example: 20260324
+
+  # --- Core date ---
+  - name: full_date
+    data_type: date
+    description: "Calendar date"
+    example: "2026-03-24"
+
+  # --- Day attributes ---
+  - name: day_of_week
+    data_type: int
+    description: "ISO day of week (1=Monday, 7=Sunday)"
+    example: 2
+  - name: day_of_week_name
+    data_type: string
+    description: "Full weekday name"
+    example: "Tuesday"
+  - name: day_of_month
+    data_type: int
+    description: "Day number within the month (1-31)"
+    example: 24
+  - name: day_of_year
+    data_type: int
+    description: "Day number within the calendar year (1-366)"
+    example: 83
+
+  # --- Week attributes ---
+  - name: week_of_year
+    data_type: int
+    description: "Calendar week number (1-53)"
+    example: 13
+  - name: iso_week
+    data_type: int
+    description: "ISO 8601 week number"
+    example: 13
+  - name: week_start_date
+    data_type: date
+    description: "Monday of the ISO week containing this date"
+    example: "2026-03-23"
+  - name: week_end_date
+    data_type: date
+    description: "Sunday of the ISO week containing this date"
+    example: "2026-03-29"
+
+  # --- Month attributes ---
+  - name: month_number
+    data_type: int
+    description: "Calendar month (1-12)"
+    example: 3
+  - name: month_name
+    data_type: string
+    description: "Full month name"
+    example: "March"
+  - name: month_short_name
+    data_type: string
+    description: "Three-letter abbreviation"
+    example: "Mar"
+  - name: month_start_date
+    data_type: date
+    description: "First day of the calendar month"
+    example: "2026-03-01"
+  - name: month_end_date
+    data_type: date
+    description: "Last day of the calendar month"
+    example: "2026-03-31"
+
+  # --- Quarter attributes ---
+  - name: quarter_number
+    data_type: int
+    description: "Calendar quarter (1-4)"
+    example: 1
+  - name: quarter_name
+    data_type: string
+    description: "Display label"
+    example: "Q1"
+  - name: quarter_start_date
+    data_type: date
+    description: "First day of the calendar quarter"
+    example: "2026-01-01"
+  - name: quarter_end_date
+    data_type: date
+    description: "Last day of the calendar quarter"
+    example: "2026-03-31"
+
+  # --- Year ---
+  - name: year
+    data_type: int
+    description: "Four-digit calendar year"
+    example: 2026
+
+  # --- Fiscal calendar (March year-end example) ---
+  - name: fiscal_year
+    data_type: int
+    description: "Fiscal year; for a March year-end, Apr 2025–Mar 2026 = FY2026"
+    example: 2026
+  - name: fiscal_quarter
+    data_type: int
+    description: "Fiscal quarter (1-4)"
+    example: 4
+  - name: fiscal_month
+    data_type: int
+    description: "Fiscal month (1-12); April=1 for a March year-end"
+    example: 12
+  - name: fiscal_year_start_date
+    data_type: date
+    description: "First day of the fiscal year"
+    example: "2025-04-01"
+
+  # --- Flags ---
+  - name: is_weekend
+    data_type: boolean
+    description: "True when day_of_week is 6 (Saturday) or 7 (Sunday)"
+    example: false
+  - name: is_holiday
+    data_type: boolean
+    description: "True if the date falls on a public holiday (populate per region)"
+    example: false
+  - name: holiday_name
+    data_type: string
+    description: "Name of the holiday, null when is_holiday is false"
+    example: "Human Rights Day"
+
+  # --- Current-period flags (recomputed daily or at query time) ---
+  - name: is_current_day
+    data_type: boolean
+    description: "True if full_date equals today"
+    example: true
+  - name: is_current_week
+    data_type: boolean
+    description: "True if date falls in the current ISO week"
+    example: true
+  - name: is_current_month
+    data_type: boolean
+    description: "True if date falls in the current calendar month"
+    example: true
+  - name: is_current_quarter
+    data_type: boolean
+    description: "True if date falls in the current calendar quarter"
+    example: true
+  - name: is_current_year
+    data_type: boolean
+    description: "True if date falls in the current calendar year"
+    example: true
+
+  # --- Relative periods (recomputed daily) ---
+  - name: days_from_today
+    data_type: int
+    description: "full_date - today; negative = past, positive = future"
+    example: 0
+  - name: months_from_today
+    data_type: int
+    description: "Whole calendar months between full_date and today"
+    example: 0
+  - name: years_from_today
+    data_type: int
+    description: "Whole calendar years between full_date and today"
+    example: 0
+
+# ---------------------------------------------------------------------------
+# PySpark generation snippet
+# ---------------------------------------------------------------------------
+# Copy into a Fabric notebook to generate the dim_date table.
+#
+# from pyspark.sql import SparkSession
+# from pyspark.sql import functions as F
+# from pyspark.sql.types import DateType
+# import datetime
+#
+# spark = SparkSession.builder.getOrCreate()
+#
+# FISCAL_YEAR_START_MONTH = 3  # March year-end
+# START_DATE = datetime.date(2016, 1, 1)
+# END_DATE   = datetime.date(2029, 12, 31)
+#
+# num_days = (END_DATE - START_DATE).days + 1
+# df = spark.range(num_days).select(
+#     F.date_add(F.lit(START_DATE), F.col("id").cast("int")).alias("full_date")
+# )
+#
+# df = (
+#     df
+#     .withColumn("date_key", F.date_format("full_date", "yyyyMMdd").cast("int"))
+#     .withColumn("day_of_week", F.dayofweek("full_date"))            # 1=Sun in Spark
+#     .withColumn("day_of_week",                                      # convert to ISO
+#         F.when(F.col("day_of_week") == 1, 7).otherwise(F.col("day_of_week") - 1))
+#     .withColumn("day_of_week_name", F.date_format("full_date", "EEEE"))
+#     .withColumn("day_of_month", F.dayofmonth("full_date"))
+#     .withColumn("day_of_year", F.dayofyear("full_date"))
+#     .withColumn("week_of_year", F.weekofyear("full_date"))
+#     .withColumn("iso_week", F.weekofyear("full_date"))
+#     .withColumn("week_start_date", F.date_sub(
+#         F.next_day("full_date", "Mon"), 7))
+#     .withColumn("week_end_date", F.date_add("week_start_date", 6))
+#     .withColumn("month_number", F.month("full_date"))
+#     .withColumn("month_name", F.date_format("full_date", "MMMM"))
+#     .withColumn("month_short_name", F.date_format("full_date", "MMM"))
+#     .withColumn("month_start_date", F.trunc("full_date", "month"))
+#     .withColumn("month_end_date", F.last_day("full_date"))
+#     .withColumn("quarter_number", F.quarter("full_date"))
+#     .withColumn("quarter_name", F.concat(F.lit("Q"), F.quarter("full_date")))
+#     .withColumn("quarter_start_date", F.trunc("full_date", "quarter"))
+#     .withColumn("quarter_end_date",
+#         F.date_sub(F.add_months(F.trunc("full_date", "quarter"), 3), 1))
+#     .withColumn("year", F.year("full_date"))
+#     # --- Fiscal columns (March year-end: FY starts April) ---
+#     .withColumn("fiscal_year",
+#         F.when(F.col("month_number") > FISCAL_YEAR_START_MONTH,
+#                F.col("year") + 1).otherwise(F.col("year")))
+#     .withColumn("fiscal_month",
+#         F.when(F.col("month_number") > FISCAL_YEAR_START_MONTH,
+#                F.col("month_number") - FISCAL_YEAR_START_MONTH)
+#          .otherwise(F.col("month_number") + 12 - FISCAL_YEAR_START_MONTH))
+#     .withColumn("fiscal_quarter", F.ceil(F.col("fiscal_month") / 3))
+#     .withColumn("fiscal_year_start_date",
+#         F.when(F.col("month_number") > FISCAL_YEAR_START_MONTH,
+#                F.to_date(F.concat(F.col("year"), F.lit("-04-01"))))
+#          .otherwise(F.to_date(F.concat(F.col("year") - 1, F.lit("-04-01")))))
+#     # --- Flags ---
+#     .withColumn("is_weekend", F.col("day_of_week").isin(6, 7))
+#     .withColumn("is_holiday", F.lit(False))   # join to holiday table later
+#     .withColumn("holiday_name", F.lit(None).cast("string"))
+#     # --- Current period flags (use current_date() for daily refresh) ---
+#     .withColumn("is_current_day", F.col("full_date") == F.current_date())
+#     .withColumn("is_current_week",
+#         F.weekofyear("full_date") == F.weekofyear(F.current_date()))
+#     .withColumn("is_current_month",
+#         (F.trunc("full_date", "month") == F.trunc(F.current_date(), "month")))
+#     .withColumn("is_current_quarter",
+#         (F.trunc("full_date", "quarter") == F.trunc(F.current_date(), "quarter")))
+#     .withColumn("is_current_year",
+#         F.year("full_date") == F.year(F.current_date()))
+#     # --- Relative ---
+#     .withColumn("days_from_today", F.datediff("full_date", F.current_date()))
+#     .withColumn("months_from_today",
+#         F.months_between("full_date", F.current_date()).cast("int"))
+#     .withColumn("years_from_today",
+#         (F.months_between("full_date", F.current_date()) / 12).cast("int"))
+# )
+#
+# df.write.mode("overwrite").format("delta").saveAsTable("gold.common.dim_date")

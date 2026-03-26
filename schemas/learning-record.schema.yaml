@@ -1,0 +1,80 @@
+# Learning Record Schema
+# Captures post-delivery learning observations for continuous improvement.
+schema_version: "1.0.0"
+schema_name: learning-record
+description: >
+  Records a learning observation from post-delivery review including type,
+  root cause, linked items, and promotion status.
+
+fields:
+  record_id:
+    type: string
+    required: true
+    description: Unique identifier for this learning record.
+    example: "LRN-req-2025-0042-002"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the parent request.
+    example: "req-2025-0042"
+
+  record_type:
+    type: string
+    required: true
+    description: Type of learning observation.
+    enum:
+      - near_miss
+      - defect
+      - pattern_candidate
+      - calibration
+      - efficiency
+    example: "pattern_candidate"
+
+  description:
+    type: string
+    required: true
+    description: Detailed description of the learning observation.
+    example: "A custom SCD Type 2 implementation with hash-based change detection was built from scratch for dim_customer. The solution passed all gates on first attempt and could be generalized as a reusable pattern."
+
+  root_cause:
+    type: string
+    required: false
+    description: Root cause analysis for near-miss and defect types.
+    example: "The initial DQ rule threshold was set too permissively, allowing 5% null rate on a column that should have been non-nullable."
+
+  linked_adr:
+    type: string
+    required: false
+    description: Reference to a related Architecture Decision Record.
+    example: "ADR-017"
+
+  linked_pattern_candidate:
+    type: string
+    required: false
+    description: Reference to a pattern candidate record if this learning led to one.
+    example: "PC-2026-0003"
+
+  promotion_status:
+    type: string
+    required: true
+    description: Status in the promotion lifecycle.
+    enum:
+      - captured
+      - submitted
+      - validated
+      - promoted
+      - rejected
+    example: "captured"
+
+  captured_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the learning was captured.
+    example: "2026-03-25T16:00:00Z"
+
+  captured_by:
+    type: string
+    required: true
+    description: Identity that captured the learning record.
+    example: "orchestrator"

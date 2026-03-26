@@ -1,0 +1,145 @@
+# Data Contract Schema
+# Defines the structure of a data contract for an entity including schema, volume, and quality expectations.
+schema_version: "1.0.0"
+schema_name: data-contract
+description: >
+  Machine-readable data contract for a single data entity. Specifies the
+  contracted schema, volume expectations, quality expectations, and signoff record.
+
+fields:
+  contract_id:
+    type: string
+    required: true
+    description: Unique identifier for this data contract.
+    example: "DC-sales-orders-gold-001"
+
+  entity_name:
+    type: string
+    required: true
+    description: Fully qualified entity name per naming standards.
+    example: "fact_sales_orders"
+
+  layer:
+    type: string
+    required: true
+    description: Medallion architecture layer.
+    enum:
+      - bronze
+      - silver
+      - gold
+    example: "gold"
+
+  columns:
+    type: list
+    required: true
+    description: Contracted column definitions for the entity.
+    items:
+      name:
+        type: string
+        required: true
+        description: Column name.
+        example: "order_date_key"
+      data_type:
+        type: string
+        required: true
+        description: Spark SQL data type.
+        example: "int"
+      nullable:
+        type: boolean
+        required: true
+        description: Whether the column accepts null values.
+        example: false
+      constraints:
+        type: string
+        required: false
+        description: Additional constraints (e.g., foreign key, unique, check).
+        example: "FK to dim_date.date_key"
+      description:
+        type: string
+        required: true
+        description: Business meaning of the column.
+        example: "Foreign key to the date dimension representing the order date."
+
+  volume_expectations:
+    type: object
+    required: true
+    description: Expected data volume characteristics.
+    fields:
+      expected_row_count:
+        type: integer
+        required: true
+        description: Expected row count at steady state.
+        example: 5000000
+      growth_rate:
+        type: string
+        required: true
+        description: Expected growth rate per period.
+        example: "50000 rows/month"
+      freshness_sla:
+        type: string
+        required: true
+        description: Maximum acceptable data age.
+        example: "24 hours"
+
+  quality_expectations:
+    type: object
+    required: true
+    description: Expected data quality characteristics.
+    fields:
+      null_rate_threshold:
+        type: number
+        required: true
+        description: Maximum acceptable null rate for required columns (0.0 to 1.0).
+        example: 0.01
+      uniqueness_keys:
+        type: list
+        required: true
+        description: Columns or column combinations that must be unique.
+        items:
+          type: string
+        example: ["order_id"]
+      referential_checks:
+        type: list
+        required: false
+        description: Referential integrity checks to enforce.
+        items:
+          type: string
+        example: ["order_date_key references dim_date.date_key"]
+
+  signoff:
+    type: object
+    required: true
+    description: Contract signoff record.
+    fields:
+      signed_by:
+        type: string
+        required: true
+        description: Identity who signed off on the contract.
+        example: "operator"
+      signed_at:
+        type: string
+        required: true
+        description: ISO-8601 timestamp of signoff.
+        example: "2026-03-25T14:00:00Z"
+      valid_until:
+        type: string
+        required: false
+        description: ISO-8601 date when the contract expires and must be re-validated.
+        example: "2027-03-25"
+
+  version:
+    type: string
+    required: true
+    description: Semantic version of this contract.
+    example: "1.0.0"
+
+  status:
+    type: string
+    required: true
+    description: Current status of the contract.
+    enum:
+      - draft
+      - active
+      - expired
+      - violated
+    example: "active"

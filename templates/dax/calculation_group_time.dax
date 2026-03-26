@@ -1,0 +1,157 @@
+// ============================================================================
+// CALCULATION GROUP: TIME INTELLIGENCE (TMDL-style definition)
+// ============================================================================
+// A calculation group lets you define time intelligence transformations once
+// and apply them to ANY measure in your model via a slicer or filter.
+//
+// How to apply:
+//   1. In Tabular Editor or TMDL, create this calculation group on your model.
+//   2. A new "table" (Time Calculation) with a column (Time Calculation[Time Calc])
+//      appears in the model. Each calculation item becomes a value in that column.
+//   3. Place Time Calculation[Time Calc] on a slicer or in a matrix row/column.
+//      Selecting "YTD" wraps every measure in the visual with TOTALYTD.
+//   4. The ordinal property controls the sort order of items in visuals.
+//   5. Format string expressions override the default format for percentage items.
+//
+// Prerequisites:
+//   - dim_date table marked as a date table with dim_date[date] as the date column
+// ============================================================================
+
+// --- TMDL Definition ---------------------------------------------------------
+// Copy the block below into a .tmdl file or paste into Tabular Editor's
+// calculation group editor. The DAX expressions are in the expression blocks.
+
+// calculationGroup 'Time Calculation'
+//   column 'Time Calc'
+//     dataType: string
+//     sortByColumn: 'Ordinal'
+//   column 'Ordinal'
+//     dataType: int64
+//     isHidden: true
+
+// ---- Calculation Item: Current (ordinal 0) ----------------------------------
+// No transformation applied. The base measure passes through unchanged.
+// This serves as the default selection so visuals show raw values.
+// Name: "Current"
+// Ordinal: 0
+// Expression:
+SELECTEDMEASURE()
+
+// ---- Calculation Item: YTD (ordinal 1) --------------------------------------
+// Wraps any selected measure with TOTALYTD, accumulating from January 1
+// to the current date in filter context.
+// Name: "YTD"
+// Ordinal: 1
+// Expression:
+TOTALYTD( SELECTEDMEASURE(), 'dim_date'[date] )
+
+// ---- Calculation Item: QTD (ordinal 2) --------------------------------------
+// Accumulates the selected measure from the start of the current quarter.
+// Name: "QTD"
+// Ordinal: 2
+// Expression:
+TOTALQTD( SELECTEDMEASURE(), 'dim_date'[date] )
+
+// ---- Calculation Item: MTD (ordinal 3) --------------------------------------
+// Accumulates the selected measure from the 1st of the current month.
+// Name: "MTD"
+// Ordinal: 3
+// Expression:
+TOTALMTD( SELECTEDMEASURE(), 'dim_date'[date] )
+
+// ---- Calculation Item: PY - Prior Year (ordinal 4) --------------------------
+// Shifts the date context back by one full year. Returns the same measure
+// evaluated over the corresponding dates one year earlier.
+// Name: "PY"
+// Ordinal: 4
+// Expression:
+CALCULATE( SELECTEDMEASURE(), SAMEPERIODLASTYEAR( 'dim_date'[date] ) )
+
+// ---- Calculation Item: YOY - Year over Year (ordinal 5) ---------------------
+// Computes the absolute difference between the current value and the
+// prior year value. A positive result indicates growth.
+// Name: "YOY"
+// Ordinal: 5
+// Expression:
+VAR _current = SELECTEDMEASURE()
+VAR _py = CALCULATE( SELECTEDMEASURE(), SAMEPERIODLASTYEAR( 'dim_date'[date] ) )
+RETURN
+    _current - _py
+
+// ---- Calculation Item: YOY% - Year over Year % (ordinal 6) ------------------
+// Expresses the year-over-year change as a percentage of the prior year.
+// Uses a format string expression to display as percentage regardless of
+// the base measure's format.
+// Name: "YOY%"
+// Ordinal: 6
+// Expression:
+VAR _current = SELECTEDMEASURE()
+VAR _py = CALCULATE( SELECTEDMEASURE(), SAMEPERIODLASTYEAR( 'dim_date'[date] ) )
+RETURN
+    DIVIDE( _current - _py, _py )
+
+// Format String Expression for YOY%:
+//   Returns a percentage format so that any measure wrapped by YOY%
+//   renders as a percentage, not in the base measure's original format.
+// formatStringExpression:
+"0.0%;-0.0%;0.0%"
+
+// ---- Calculation Item: MAT - Moving Annual Total (ordinal 7) ----------------
+// Sums the selected measure over the trailing 12 months ending at the last
+// date in the current filter context. Smooths seasonality.
+// Name: "MAT"
+// Ordinal: 7
+// Expression:
+CALCULATE(
+    SELECTEDMEASURE(),
+    DATESINPERIOD( 'dim_date'[date], MAX( 'dim_date'[date] ), -12, MONTH )
+)
+
+// ============================================================================
+// FULL TMDL BLOCK (ready to paste into a .tmdl file)
+// ============================================================================
+//
+// calculationGroup 'Time Calculation'
+//
+//   calculationItem 'Current'
+//     ordinal: 0
+//     expression: SELECTEDMEASURE()
+//
+//   calculationItem 'YTD'
+//     ordinal: 1
+//     expression: TOTALYTD( SELECTEDMEASURE(), 'dim_date'[date] )
+//
+//   calculationItem 'QTD'
+//     ordinal: 2
+//     expression: TOTALQTD( SELECTEDMEASURE(), 'dim_date'[date] )
+//
+//   calculationItem 'MTD'
+//     ordinal: 3
+//     expression: TOTALMTD( SELECTEDMEASURE(), 'dim_date'[date] )
+//
+//   calculationItem 'PY'
+//     ordinal: 4
+//     expression: CALCULATE( SELECTEDMEASURE(), SAMEPERIODLASTYEAR( 'dim_date'[date] ) )
+//
+//   calculationItem 'YOY'
+//     ordinal: 5
+//     expression: |
+//       VAR _current = SELECTEDMEASURE()
+//       VAR _py = CALCULATE( SELECTEDMEASURE(), SAMEPERIODLASTYEAR( 'dim_date'[date] ) )
+//       RETURN _current - _py
+//
+//   calculationItem 'YOY%'
+//     ordinal: 6
+//     expression: |
+//       VAR _current = SELECTEDMEASURE()
+//       VAR _py = CALCULATE( SELECTEDMEASURE(), SAMEPERIODLASTYEAR( 'dim_date'[date] ) )
+//       RETURN DIVIDE( _current - _py, _py )
+//     formatStringExpression: "0.0%;-0.0%;0.0%"
+//
+//   calculationItem 'MAT'
+//     ordinal: 7
+//     expression: |
+//       CALCULATE(
+//         SELECTEDMEASURE(),
+//         DATESINPERIOD( 'dim_date'[date], MAX( 'dim_date'[date] ), -12, MONTH )
+//       )

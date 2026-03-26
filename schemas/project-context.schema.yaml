@@ -1,0 +1,142 @@
+# Project Context Schema
+# Captures project-level configuration within a customer engagement.
+schema_version: "1.0.0"
+schema_name: project-context
+description: >
+  Project-level context linking a customer to specific workspace mappings,
+  lakehouse/warehouse configuration, source systems, and medallion layers.
+
+fields:
+  project_id:
+    type: string
+    required: true
+    description: Unique identifier for the project.
+    example: "proj-0087"
+
+  customer_id:
+    type: string
+    required: true
+    description: Reference to the owning customer.
+    example: "cust-00421"
+
+  project_name:
+    type: string
+    required: true
+    description: Human-readable project name.
+    example: "Contoso Sales Analytics"
+
+  description:
+    type: string
+    required: true
+    description: Brief description of the project scope and goals.
+    example: "End-to-end sales pipeline from Dynamics 365 into a Gold reporting layer."
+
+  workspace_mappings:
+    type: object
+    required: true
+    description: Maps each environment to a workspace identifier.
+    fields:
+      dev:
+        type: string
+        required: true
+        description: Development workspace reference.
+        example: "ws-dev-001"
+      test:
+        type: string
+        required: true
+        description: Test workspace reference.
+        example: "ws-test-001"
+      prod:
+        type: string
+        required: true
+        description: Production workspace reference.
+        example: "ws-prod-001"
+
+  lakehouse_config:
+    type: object
+    required: true
+    description: Lakehouse configuration for the project.
+    fields:
+      name:
+        type: string
+        required: true
+        description: Lakehouse name following naming conventions.
+        example: "contoso_dev_lh"
+      schema:
+        type: string
+        required: false
+        description: Default schema within the lakehouse.
+        example: "dbo"
+
+  warehouse_config:
+    type: object
+    required: false
+    description: Warehouse configuration, if applicable.
+    fields:
+      name:
+        type: string
+        required: true
+        description: Warehouse name following naming conventions.
+        example: "contoso_dev_wh"
+      schema:
+        type: string
+        required: false
+        description: Default schema within the warehouse.
+        example: "dbo"
+
+  source_systems:
+    type: list
+    required: true
+    description: List of source systems feeding into this project.
+    items:
+      name:
+        type: string
+        required: true
+        description: Source system name.
+        example: "Dynamics 365"
+      type:
+        type: string
+        required: true
+        description: Connector or source type.
+        example: "Dataverse"
+      connection_ref:
+        type: string
+        required: false
+        description: Reference to the connection or gateway configuration.
+        example: "conn-dyn365-prod"
+
+  target_layers:
+    type: list
+    required: true
+    description: Medallion architecture layers targeted by the project.
+    items:
+      type: string
+      enum: [bronze, silver, gold]
+    example: [bronze, silver, gold]
+
+  created_date:
+    type: string
+    required: true
+    description: ISO-8601 date when the project was created.
+    example: "2025-10-01"
+
+  status:
+    type: string
+    required: true
+    description: Current project lifecycle status.
+    enum: [active, paused, completed, archived]
+    example: "active"
+
+  assigned_resources:
+    type: list
+    required: false
+    description: Team members or agents assigned to this project.
+    items:
+      type: string
+    example: ["request-analyst", "fabric-engineer"]
+
+  notes:
+    type: string
+    required: false
+    description: Free-text notes about the project.
+    example: "Phase 1 covers bronze and silver layers only."

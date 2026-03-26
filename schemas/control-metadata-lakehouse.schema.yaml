@@ -1,0 +1,98 @@
+# Control Metadata Lakehouse Schema
+# Validates the structure and governance metadata for a project's Control Metadata Lakehouse.
+schema_version: "1.0.0"
+schema_name: control-metadata-lakehouse
+description: >
+  Defines the machine-readable contract for the Control Metadata Lakehouse,
+  including domain table inventory, creation status, and governance metadata.
+
+fields:
+  lakehouse_name:
+    type: string
+    required: true
+    description: Name of the Control Metadata Lakehouse following the naming convention.
+    example: "lh_control_sales_analytics"
+
+  project_ref:
+    type: string
+    required: true
+    description: Reference to the parent project.
+    example: "proj-0087"
+
+  customer_id:
+    type: string
+    required: true
+    description: Reference to the owning customer.
+    example: "cust-00421"
+
+  domain_tables:
+    type: list
+    required: true
+    description: Inventory of all metadata domain tables in the Lakehouse.
+    items:
+      domain:
+        type: string
+        required: true
+        description: Metadata domain name.
+        example: "environment_inventory"
+      table_prefix:
+        type: string
+        required: true
+        description: Table naming prefix for this domain.
+        example: "env_"
+      description:
+        type: string
+        required: true
+        description: Purpose of this metadata domain.
+        example: "Workspace items, lakehouses, warehouses, tables, pipelines, notebooks, semantic models."
+      status:
+        type: string
+        required: true
+        description: Current population status of the domain tables.
+        enum:
+          - initialized
+          - populated
+          - validated
+        example: "initialized"
+
+  creation_status:
+    type: string
+    required: true
+    description: Overall creation status of the Lakehouse.
+    enum:
+      - pending
+      - created
+      - validated
+    example: "created"
+
+  governance_metadata:
+    type: object
+    required: true
+    description: Governance and audit information for the Lakehouse.
+    fields:
+      created_at:
+        type: string
+        required: true
+        description: ISO-8601 timestamp when the Lakehouse was created.
+        example: "2026-03-25T10:00:00Z"
+      created_by:
+        type: string
+        required: true
+        description: Identity that created the Lakehouse.
+        example: "agent"
+      schema_version:
+        type: string
+        required: true
+        description: Version of the Lakehouse schema definition.
+        example: "1.0.0"
+      last_validated:
+        type: string
+        required: false
+        description: ISO-8601 timestamp of the last validation check.
+        example: "2026-03-25T12:00:00Z"
+
+  naming_convention:
+    type: string
+    required: true
+    description: The naming convention used for this Lakehouse.
+    example: "lh_control_{project_id}"

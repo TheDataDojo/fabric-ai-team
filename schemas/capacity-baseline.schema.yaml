@@ -1,0 +1,118 @@
+# Capacity Baseline Schema
+# Captures workspace capacity, utilization, budget, and performance thresholds.
+schema_version: "1.0.0"
+schema_name: capacity-baseline
+description: >
+  Records the capacity baseline for a customer workspace including SKU,
+  utilization metrics, budget constraints, and performance thresholds.
+
+fields:
+  baseline_id:
+    type: string
+    required: true
+    description: Unique identifier for this capacity baseline.
+    example: "CAP-cust-00421-ws-dev-001"
+
+  customer_id:
+    type: string
+    required: true
+    description: Reference to the owning customer.
+    example: "cust-00421"
+
+  project_id:
+    type: string
+    required: true
+    description: Reference to the parent project.
+    example: "proj-0087"
+
+  workspace_id:
+    type: string
+    required: true
+    description: Fabric workspace identifier.
+    example: "ws-dev-001"
+
+  sku:
+    type: string
+    required: true
+    description: Fabric capacity SKU assigned to the workspace.
+    example: "F64"
+
+  utilization_baseline:
+    type: object
+    required: true
+    description: Current utilization metrics at baseline capture time.
+    fields:
+      cpu_percent:
+        type: number
+        required: true
+        description: Average CPU utilization percentage.
+        example: 35.2
+      memory_percent:
+        type: number
+        required: true
+        description: Average memory utilization percentage.
+        example: 48.7
+      storage_gb:
+        type: number
+        required: true
+        description: Total storage consumed in GB.
+        example: 256.4
+      concurrent_operations:
+        type: integer
+        required: true
+        description: Average number of concurrent operations.
+        example: 8
+
+  budget_constraints:
+    type: object
+    required: true
+    description: Financial constraints for the workspace.
+    fields:
+      monthly_limit:
+        type: number
+        required: true
+        description: Monthly compute unit budget limit.
+        example: 10000
+      alert_threshold_percent:
+        type: number
+        required: true
+        description: Percentage of budget at which to trigger an alert.
+        example: 80
+      hard_cap:
+        type: boolean
+        required: true
+        description: Whether to enforce a hard cap (block operations) when budget is exceeded.
+        example: false
+
+  performance_thresholds:
+    type: object
+    required: true
+    description: Performance thresholds that trigger alerts or gate failures.
+    fields:
+      max_query_duration_seconds:
+        type: integer
+        required: true
+        description: Maximum acceptable query duration before flagging.
+        example: 300
+      max_refresh_duration_minutes:
+        type: integer
+        required: true
+        description: Maximum acceptable semantic model refresh duration.
+        example: 30
+      max_pipeline_duration_minutes:
+        type: integer
+        required: true
+        description: Maximum acceptable pipeline execution duration.
+        example: 120
+
+  captured_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the baseline was captured.
+    example: "2026-03-25T10:00:00Z"
+
+  captured_by:
+    type: string
+    required: true
+    description: Identity that captured the baseline.
+    example: "environment-scout"

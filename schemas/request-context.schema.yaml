@@ -1,0 +1,170 @@
+# Request Context Schema
+# Tracks an individual request through its full lifecycle.
+schema_version: "1.0.0"
+schema_name: request-context
+description: >
+  Individual request tracking from intake through delivery,
+  including status, risk, assumptions, and cross-references.
+
+fields:
+  request_id:
+    type: string
+    required: true
+    description: Unique identifier for the request.
+    example: "req-2025-0042"
+
+  project_id:
+    type: string
+    required: true
+    description: Reference to the parent project.
+    example: "proj-0087"
+
+  customer_id:
+    type: string
+    required: true
+    description: Reference to the owning customer.
+    example: "cust-00421"
+
+  title:
+    type: string
+    required: true
+    description: Short descriptive title for the request.
+    example: "Ingest Dynamics 365 Sales Orders into Bronze"
+
+  description:
+    type: string
+    required: true
+    description: Detailed description of what the request entails.
+    example: "Set up incremental ingestion of SalesOrder and SalesOrderLine entities."
+
+  request_type:
+    type: string
+    required: true
+    description: Classification of the request.
+    enum:
+      - new_build
+      - enhancement
+      - bug_fix
+      - refactor
+      - data_model_change
+      - deployment
+      - investigation
+      - documentation
+    example: "new_build"
+
+  tier:
+    type: integer
+    required: true
+    description: Complexity tier determining workflow depth.
+    enum: [1, 2, 3]
+    example: 2
+
+  priority:
+    type: string
+    required: true
+    description: Business priority of the request.
+    enum: [critical, high, medium, low]
+    example: "high"
+
+  # The 12 canonical request states
+  status:
+    type: string
+    required: true
+    description: >
+      Current lifecycle state of the request. The 12 canonical states are:
+      received, triaged, waiting_for_context, planned, awaiting_approval,
+      executing, qa_failed, blocked, ready_for_delivery, delivered, closed,
+      cancelled.
+    enum:
+      - received
+      - triaged
+      - waiting_for_context
+      - planned
+      - awaiting_approval
+      - executing
+      - qa_failed
+      - blocked
+      - ready_for_delivery
+      - delivered
+      - closed
+      - cancelled
+    example: "received"
+
+  environment:
+    type: string
+    required: true
+    description: Target deployment environment.
+    enum: [dev, test, prod]
+    example: "dev"
+
+  risk_flags:
+    type: list
+    required: false
+    description: List of identified risk indicators.
+    items:
+      type: string
+    example: ["cross_workspace", "pii_detected", "high_row_volume"]
+
+  created_date:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the request was created.
+    example: "2025-11-10T09:30:00Z"
+
+  updated_date:
+    type: string
+    required: true
+    description: ISO-8601 timestamp of the last update.
+    example: "2025-11-11T14:22:00Z"
+
+  assigned_to:
+    type: string
+    required: false
+    description: Agent or person currently responsible for the request.
+    example: "fabric-engineer"
+
+  routing_manifest_ref:
+    type: string
+    required: false
+    description: Reference to the routing manifest produced by request-analyst.
+    example: "rm-2025-0042"
+
+  execution_journal_ref:
+    type: string
+    required: false
+    description: Reference to the execution journal for this request.
+    example: "ej-2025-0042"
+
+  assumptions:
+    type: list
+    required: false
+    description: List of assumption IDs linked to this request.
+    items:
+      type: string
+    example: ["asm-001", "asm-002"]
+
+  clarifications:
+    type: list
+    required: false
+    description: List of clarification exchanges with the requester.
+    items:
+      question:
+        type: string
+        required: true
+        description: Clarification question posed.
+        example: "Should we include cancelled orders?"
+      answer:
+        type: string
+        required: false
+        description: Response received from the requester.
+        example: "No, exclude cancelled orders."
+      asked_at:
+        type: string
+        required: true
+        description: ISO-8601 timestamp when the question was asked.
+        example: "2025-11-10T10:00:00Z"
+      answered_at:
+        type: string
+        required: false
+        description: ISO-8601 timestamp when the answer was received.
+        example: "2025-11-10T12:15:00Z"

@@ -1,0 +1,88 @@
+# Known Error Record Schema
+# Maintains a database of known errors with symptoms, workarounds, and fix status.
+schema_version: "1.0.0"
+schema_name: known-error-record
+description: >
+  Records a known error with its root cause, symptoms, workaround, and
+  permanent fix status. Linked to incidents for rapid triage.
+
+fields:
+  error_id:
+    type: string
+    required: true
+    description: Unique identifier for this known error.
+    example: "KE-2026-0012"
+
+  title:
+    type: string
+    required: true
+    description: Brief descriptive title of the known error.
+    example: "Source system connection timeout during peak hours"
+
+  root_cause:
+    type: string
+    required: true
+    description: Identified root cause of the error.
+    example: "Source system throttles API connections when concurrent requests exceed 50. The ingestion pipeline opens 64 parallel connections during full load."
+
+  symptoms:
+    type: list
+    required: true
+    description: Observable symptoms that indicate this known error.
+    items:
+      type: string
+    example:
+      - "Pipeline fails with ConnectionTimeoutException after 120 seconds"
+      - "Partial data load with missing records from the last batch"
+      - "Error occurs consistently between 09:00-11:00 UTC on weekdays"
+
+  workaround:
+    type: string
+    required: false
+    description: Temporary workaround while a permanent fix is pending.
+    example: "Reduce pipeline parallelism to 32 concurrent connections during peak hours (09:00-11:00 UTC). Schedule full loads outside peak window."
+
+  permanent_fix_status:
+    type: string
+    required: true
+    description: Status of the permanent fix.
+    enum:
+      - not_planned
+      - planned
+      - in_progress
+      - deployed
+    example: "planned"
+
+  linked_incidents:
+    type: list
+    required: true
+    description: Incident IDs where this known error was the root cause.
+    items:
+      type: string
+    example: ["INC-2026-0007", "INC-2026-0011"]
+
+  affected_assets:
+    type: list
+    required: true
+    description: Assets affected by this known error.
+    items:
+      type: string
+    example: ["pl_sales_ingest_orders", "nb_bronze_customers_full"]
+
+  created_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the known error was recorded.
+    example: "2026-03-25T11:00:00Z"
+
+  updated_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp of the last update.
+    example: "2026-03-25T14:30:00Z"
+
+  created_by:
+    type: string
+    required: true
+    description: Identity that created the known error record.
+    example: "operator"

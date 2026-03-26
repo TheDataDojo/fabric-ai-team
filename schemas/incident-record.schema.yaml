@@ -1,0 +1,146 @@
+# Incident Record Schema
+# Captures structured incident records from detection through resolution.
+schema_version: "1.0.0"
+schema_name: incident-record
+description: >
+  Records an incident from detection through triage, remediation, resolution,
+  and post-incident review with full timeline and linked assets.
+
+fields:
+  incident_id:
+    type: string
+    required: true
+    description: Unique identifier for this incident.
+    example: "INC-2026-0007"
+
+  severity:
+    type: string
+    required: true
+    description: Incident severity level.
+    enum:
+      - SEV-1
+      - SEV-2
+      - SEV-3
+      - SEV-4
+    example: "SEV-2"
+
+  title:
+    type: string
+    required: true
+    description: Brief descriptive title of the incident.
+    example: "Pipeline failure causing data freshness SLA breach for sales orders"
+
+  description:
+    type: string
+    required: true
+    description: Detailed description of the incident.
+    example: "The pl_sales_ingest_orders pipeline has been failing since 06:00 UTC due to source system connection timeout, causing the bronze layer to miss the 08:00 UTC freshness SLA."
+
+  detected_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the incident was detected.
+    example: "2026-03-25T08:15:00Z"
+
+  detected_by:
+    type: string
+    required: true
+    description: Identity or system that detected the incident.
+    example: "monitoring-alert"
+
+  affected_assets:
+    type: list
+    required: true
+    description: Assets affected by the incident.
+    items:
+      name:
+        type: string
+        required: true
+        description: Asset name.
+        example: "pl_sales_ingest_orders"
+      type:
+        type: string
+        required: true
+        description: Asset type.
+        example: "pipeline"
+      workspace:
+        type: string
+        required: true
+        description: Workspace containing the asset.
+        example: "ws_contoso_prod"
+
+  timeline:
+    type: list
+    required: true
+    description: Chronological timeline of incident events.
+    items:
+      timestamp:
+        type: string
+        required: true
+        description: ISO-8601 timestamp of the event.
+        example: "2026-03-25T08:15:00Z"
+      action:
+        type: string
+        required: true
+        description: Action taken or event that occurred.
+        example: "Incident detected via pipeline failure alert"
+      actor:
+        type: string
+        required: true
+        description: Who performed the action.
+        example: "monitoring-system"
+      notes:
+        type: string
+        required: false
+        description: Additional context.
+        example: "Third consecutive failure since 06:00 UTC"
+
+  root_cause:
+    type: string
+    required: false
+    description: Identified root cause of the incident. Populated after investigation.
+    example: "Source system applied a firewall rule change that blocked the service principal IP range."
+
+  remediation:
+    type: string
+    required: false
+    description: Actions taken to remediate the incident.
+    example: "Coordinated with customer IT to whitelist the updated IP range. Re-ran pipeline successfully."
+
+  resolution:
+    type: string
+    required: false
+    description: Final resolution summary.
+    example: "Pipeline re-executed successfully. All missed data loaded. Freshness SLA restored."
+
+  resolved_at:
+    type: string
+    required: false
+    description: ISO-8601 timestamp when the incident was resolved.
+    example: "2026-03-25T10:45:00Z"
+
+  linked_requests:
+    type: list
+    required: false
+    description: Request IDs linked to this incident (corrective requests).
+    items:
+      type: string
+    example: ["req-2026-0099"]
+
+  status:
+    type: string
+    required: true
+    description: Current status in the incident lifecycle.
+    enum:
+      - detected
+      - triaging
+      - remediating
+      - resolved
+      - reviewed
+    example: "resolved"
+
+  post_incident_review_ref:
+    type: string
+    required: false
+    description: Reference to the post-incident review document.
+    example: "PIR-INC-2026-0007"

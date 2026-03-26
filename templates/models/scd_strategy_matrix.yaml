@@ -1,0 +1,238 @@
+# =============================================================================
+# SCD Strategy Selection Matrix
+# Use this guide to decide how each dimension column should handle changes.
+# =============================================================================
+
+description: >
+  A decision framework for choosing Slowly Changing Dimension (SCD) types.
+  Most production dimensions use a hybrid approach: some columns are tracked
+  with SCD Type 2 while others are overwritten in place (Type 1).
+
+# ---------------------------------------------------------------------------
+# SCD Type definitions and when to use each
+# ---------------------------------------------------------------------------
+scd_types:
+
+  type_0_fixed:
+    label: "Type 0 – Fixed / Retain Original"
+    behaviour: "The column value is set once at insert and never modified."
+    when_to_use:
+      - "The attribute is an immutable fact: birth_date, original_signup_date, created_at."
+      - "Regulatory or audit rules require preserving the original value exactly."
+      - "The value is physically unchangeable (e.g., country_of_birth)."
+    example_columns:
+      - birth_date
+      - original_signup_date
+      - account_open_date
+      - country_of_birth
+    storage_impact: "None beyond the original row."
+    query_complexity: "Trivial – single-row lookup."
+
+  type_1_overwrite:
+    label: "Type 1 – Overwrite"
+    behaviour: "The column is updated in place; previous value is lost."
+    when_to_use:
+      - "The change is a correction, not a genuine business event (fixing a typo in a name)."
+      - "Downstream consumers only need the current value (phone, email)."
+      - "History is available elsewhere (source audit logs, CDC stream)."
+      - "The column is non-analytical – never used as a group-by or filter."
+    example_columns:
+      - email
+      - phone_number
+      - name_spelling_correction
+      - address_formatting
+    storage_impact: "Minimal – no extra rows."
+    query_complexity: "Simplest – always join on surrogate key to get current state."
+
+  type_2_history:
+    label: "Type 2 – Add New Row (Full History)"
+    behaviour: >
+      A new dimension row is inserted with a new surrogate key, effective_date,
+      expiry_date, and is_current flag.  The previous row is expired.
+    when_to_use:
+      - "The attribute drives business analysis (customer segment, product category, employee department)."
+      - "Stakeholders need to answer 'What was the value at the time of the transaction?'"
+      - "Regulatory or financial reporting requires point-in-time accuracy."
+      - "The attribute changes infrequently (< 5 % of rows per load cycle)."
+    example_columns:
+      - customer_segment
+      - customer_region
+      - employee_department
+      - product_status
+      - cost_center_division
+    extra_columns_required:
+      - { name: effective_date, data_type: date, description: "Date this version became active" }
+      - { name: expiry_date, data_type: date, description: "Date this version was superseded (9999-12-31 for current)" }
+      - { name: is_current, data_type: boolean, description: "True for the active row" }
+    storage_impact: "One additional row per tracked change per entity."
+    query_complexity: >
+      Moderate – fact table joins automatically land on the correct historical
+      version via the surrogate key.  For 'as of today' queries, filter on
+      is_current = true.
+
+  type_3_previous_value:
+    label: "Type 3 – Previous Value Column"
+    behaviour: >
+      A second column (e.g., previous_status) stores the prior value.
+      Only the most recent change is captured.
+    when_to_use:
+      - "Business only cares about 'current vs. previous' (e.g., previous_status for churn analysis)."
+      - "Full history is overkill but one level of change context is valuable."
+      - "The column changes at most once in the analytical window."
+    example_columns:
+      - previous_status
+      - previous_segment
+      - previous_manager_id
+    extra_columns_required:
+      - { name: "previous_{column}", data_type: "same as original", description: "Value before the last change" }
+      - { name: "change_date", data_type: date, description: "Date of the most recent change" }
+    storage_impact: "One extra column per tracked attribute; no extra rows."
+    query_complexity: "Low – simple column reference."
+
+# ---------------------------------------------------------------------------
+# Decision criteria summary
+# ---------------------------------------------------------------------------
+decision_criteria:
+  - criterion: "Business need for historical analysis"
+    low: "Type 1 (overwrite)"
+    medium: "Type 3 (previous value)"
+    high: "Type 2 (full history)"
+  - criterion: "Query complexity tolerance"
+    low: "Type 1 or Type 0"
+    medium: "Type 3"
+    high: "Type 2"
+  - criterion: "Storage budget sensitivity"
+    low: "Type 2 is fine"
+    medium: "Type 2 with selective columns"
+    high: "Type 1 or Type 3"
+  - criterion: "Audit / compliance requirement"
+    none: "Type 1"
+    moderate: "Type 2 on key columns"
+    strict: "Type 2 on all mutable columns"
+
+# ---------------------------------------------------------------------------
+# Hybrid approach – recommended default
+# ---------------------------------------------------------------------------
+hybrid_strategy:
+  description: >
+    Most production dimensions combine multiple SCD types in a single table.
+    Classify every mutable column into one of the buckets below.
+  classification_template:
+    - column: "customer_segment"
+      scd_type: 2
+      rationale: "Revenue is attributed to segment at time of sale."
+    - column: "email"
+      scd_type: 1
+      rationale: "Used only for contact; not analytical."
+    - column: "birth_date"
+      scd_type: 0
+      rationale: "Immutable fact."
+    - column: "previous_status"
+      scd_type: 3
+      rationale: "Only current-vs-previous matters for churn dashboards."
+  guidance: >
+    Walk through every column with the business analyst and ask:
+    'If this value changes, do we need to know what it was at the time of
+    past transactions?'  If yes, Type 2.  If no, Type 1.
+
+# ---------------------------------------------------------------------------
+# PySpark / Delta implementation patterns
+# ---------------------------------------------------------------------------
+implementation_patterns:
+
+  type_1_pyspark: |
+    # SCD Type 1 – MERGE overwrite
+    from delta.tables import DeltaTable
+
+    target = DeltaTable.forName(spark, "gold.sales.dim_product")
+    source = spark.table("silver.products_cleaned")
+
+    target.alias("t").merge(
+        source.alias("s"),
+        "t.product_id = s.product_id"
+    ).whenMatchedUpdate(set={
+        "name":         "s.name",
+        "category":     "s.category",
+        "subcategory":  "s.subcategory",
+        "brand":        "s.brand",
+        "unit_cost":    "s.unit_cost",
+        "list_price":   "s.list_price",
+        "status":       "s.status",
+    }).whenNotMatchedInsertAll().execute()
+
+  type_2_pyspark: |
+    # SCD Type 2 – expire old row, insert new row
+    from pyspark.sql import functions as F
+    from delta.tables import DeltaTable
+
+    today = F.current_date()
+    target = DeltaTable.forName(spark, "gold.sales.dim_customer")
+    source = spark.table("silver.customers_cleaned")
+
+    # Step 1: identify changed rows on tracked columns
+    existing = spark.table("gold.sales.dim_customer").filter("is_current = true")
+    changes = (
+        source.alias("s")
+        .join(existing.alias("e"), "customer_id")
+        .where(
+            (F.col("s.segment") != F.col("e.segment")) |
+            (F.col("s.region")  != F.col("e.region"))  |
+            (F.col("s.city")    != F.col("e.city"))     |
+            (F.col("s.state")   != F.col("e.state"))    |
+            (F.col("s.country") != F.col("e.country"))
+        )
+        .select("s.*")
+    )
+
+    # Step 2: expire current rows for changed customers
+    target.alias("t").merge(
+        changes.alias("c"),
+        "t.customer_id = c.customer_id AND t.is_current = true"
+    ).whenMatchedUpdate(set={
+        "expiry_date": today,
+        "is_current":  F.lit(False),
+    }).execute()
+
+    # Step 3: insert new current versions
+    new_rows = (
+        changes
+        .withColumn("effective_date", today)
+        .withColumn("expiry_date", F.to_date(F.lit("9999-12-31")))
+        .withColumn("is_current", F.lit(True))
+    )
+    new_rows.write.mode("append").format("delta").saveAsTable(
+        "gold.sales.dim_customer"
+    )
+
+    # Step 4: insert brand-new customers (not yet in target)
+    target.alias("t").merge(
+        source.alias("s"),
+        "t.customer_id = s.customer_id"
+    ).whenNotMatchedInsert(values={
+        "customer_id":    "s.customer_id",
+        "name":           "s.name",
+        "email":          "s.email",
+        "segment":        "s.segment",
+        "region":         "s.region",
+        "city":           "s.city",
+        "state":          "s.state",
+        "country":        "s.country",
+        "created_date":   "s.created_date",
+        "effective_date": today,
+        "expiry_date":    F.to_date(F.lit("9999-12-31")),
+        "is_current":     F.lit(True),
+    }).execute()
+
+# ---------------------------------------------------------------------------
+# Performance considerations
+# ---------------------------------------------------------------------------
+performance_notes:
+  - "Partition Type 2 dimensions by is_current to speed up current-state queries."
+  - "Z-ORDER by the natural key (customer_id) for fast lookups during merge."
+  - "Keep the number of Type 2 tracked columns small; each additional column
+    increases the chance of new rows and table growth."
+  - "Run OPTIMIZE weekly on large SCD2 tables to compact small files."
+  - "Use liquid clustering (Fabric-native) instead of traditional partitioning
+    when the dimension exceeds 10 million rows."
+  - "For very high-velocity changes (> 20 % of rows per load), consider a
+    snapshot-based approach instead of row-level SCD2."

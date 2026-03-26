@@ -1,0 +1,94 @@
+# Drift Event Schema
+# Records detected schema drift against a registered data contract.
+schema_version: "1.0.0"
+schema_name: drift-event
+description: >
+  Captures a schema drift event detected during pre-execution or post-ingestion
+  comparison against a registered data contract.
+
+fields:
+  drift_id:
+    type: string
+    required: true
+    description: Unique identifier for this drift event.
+    example: "DRF-2026-0003"
+
+  contract_ref:
+    type: string
+    required: true
+    description: Reference to the data contract that was violated.
+    example: "DC-sales-orders-gold-001"
+
+  entity_name:
+    type: string
+    required: true
+    description: Name of the entity where drift was detected.
+    example: "fact_sales_orders"
+
+  drift_type:
+    type: string
+    required: true
+    description: Type of schema change detected.
+    enum:
+      - column_added
+      - column_removed
+      - type_changed
+      - constraint_changed
+      - volume_anomaly
+    example: "column_removed"
+
+  severity:
+    type: string
+    required: true
+    description: Severity classification of the drift.
+    enum:
+      - additive_non_breaking
+      - modification_non_breaking
+      - modification_breaking
+      - destructive_breaking
+    example: "destructive_breaking"
+
+  detected_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when drift was detected.
+    example: "2026-03-25T09:15:00Z"
+
+  detection_point:
+    type: string
+    required: true
+    description: When in the execution lifecycle drift was detected.
+    enum:
+      - pre_execution
+      - post_ingestion
+    example: "pre_execution"
+
+  affected_columns:
+    type: list
+    required: true
+    description: Columns affected by the drift.
+    items:
+      type: string
+    example: ["discount_amount", "discount_reason"]
+
+  response_action:
+    type: string
+    required: true
+    description: Required response action based on drift severity.
+    enum:
+      - auto_accept
+      - review_required
+      - block_execution
+      - rollback_required
+    example: "block_execution"
+
+  resolution_status:
+    type: string
+    required: true
+    description: Current resolution status of the drift event.
+    enum:
+      - pending
+      - accepted
+      - remediated
+      - escalated
+    example: "pending"

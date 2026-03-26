@@ -1,0 +1,89 @@
+# Maturity Assessment Schema
+# Captures quarterly capability maturity assessments with metrics and level determinations.
+schema_version: "1.0.0"
+schema_name: maturity-assessment
+description: >
+  Records a capability maturity assessment including delivery metrics,
+  quality scores, and maturity level determination.
+
+fields:
+  assessment_id:
+    type: string
+    required: true
+    description: Unique identifier for this assessment.
+    example: "MAT-fabric-engineer-Q1-2026"
+
+  capability:
+    type: string
+    required: true
+    description: Name of the capability being assessed.
+    example: "fabric-engineer"
+
+  level:
+    type: string
+    required: true
+    description: Assessed maturity level.
+    enum:
+      - M1
+      - M2
+      - M3
+      - M4
+    example: "M3"
+
+  delivery_count:
+    type: integer
+    required: true
+    description: Total number of successful deliveries using this capability.
+    example: 15
+
+  first_pass_rate:
+    type: number
+    required: true
+    description: Percentage of quality gates passed on first attempt (0.0 to 1.0).
+    example: 0.88
+
+  rework_rate:
+    type: number
+    required: true
+    description: Percentage of deliveries requiring rework (0.0 to 1.0).
+    example: 0.12
+
+  defect_rate:
+    type: number
+    required: true
+    description: Percentage of deliveries with post-delivery defects (0.0 to 1.0).
+    example: 0.03
+
+  pattern_coverage:
+    type: number
+    required: true
+    description: Percentage of solutions using registered patterns (0.0 to 1.0).
+    example: 0.65
+
+  baseline_availability:
+    type: boolean
+    required: true
+    description: Whether regression baselines exist for this capability's outputs.
+    example: true
+
+  assessment_date:
+    type: string
+    required: true
+    description: ISO-8601 date of the assessment.
+    example: "2026-03-25"
+
+  assessor:
+    type: string
+    required: true
+    description: Identity that performed the assessment.
+    example: "operator"
+
+  evidence_references:
+    type: list
+    required: true
+    description: References to evidence supporting the assessment.
+    items:
+      type: string
+    example:
+      - "metrics-fabric-engineer-q1-2026"
+      - "regression-reports-q1-2026"

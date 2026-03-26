@@ -1,0 +1,157 @@
+// ============================================================================
+// PERIOD-OVER-PERIOD COMPARISON MEASURES
+// ============================================================================
+// Prerequisites:
+//   - A date dimension table 'dim_date' marked as a date table
+//   - dim_date[date] as the date column
+//   - Replace [Base Measure] with your actual measure (e.g., [Total Revenue])
+//   - For budget variance: a fact_budget table related to dim_date
+// ============================================================================
+
+// --- Current vs Previous Month (absolute) ------------------------------------
+// PARALLELPERIOD shifts the entire date filter back by one month.
+Previous Month Value =
+    CALCULATE(
+        [Base Measure],
+        PARALLELPERIOD( 'dim_date'[date], -1, MONTH )
+    )
+
+// Absolute change: positive means this month exceeded last month.
+MoM Change =
+    [Base Measure] - [Previous Month Value]
+
+// Percentage change relative to the previous month.
+MoM Change % =
+    DIVIDE( [MoM Change], [Previous Month Value] )
+
+// --- Current vs Previous Quarter ---------------------------------------------
+Previous Quarter Value =
+    CALCULATE(
+        [Base Measure],
+        PARALLELPERIOD( 'dim_date'[date], -1, QUARTER )
+    )
+
+QoQ Change =
+    [Base Measure] - [Previous Quarter Value]
+
+QoQ Change % =
+    DIVIDE( [QoQ Change], [Previous Quarter Value] )
+
+// --- Current vs Previous Year ------------------------------------------------
+Previous Year Value =
+    CALCULATE(
+        [Base Measure],
+        PARALLELPERIOD( 'dim_date'[date], -1, YEAR )
+    )
+
+YoY Change =
+    [Base Measure] - [Previous Year Value]
+
+YoY Change % =
+    DIVIDE( [YoY Change], [Previous Year Value] )
+
+// --- Moving Annual Total (MAT) -----------------------------------------------
+// Sums [Base Measure] over the trailing 12 months from the last visible date.
+// MAT smooths out seasonality and is a standard KPI in retail and finance.
+MAT =
+    CALCULATE(
+        [Base Measure],
+        DATESINPERIOD( 'dim_date'[date], MAX( 'dim_date'[date] ), -12, MONTH )
+    )
+
+// MAT for the prior year (shifted back 12 months) to compare two full years.
+MAT Prior Year =
+    CALCULATE(
+        [MAT],
+        SAMEPERIODLASTYEAR( 'dim_date'[date] )
+    )
+
+MAT Growth % =
+    DIVIDE( [MAT] - [MAT Prior Year], [MAT Prior Year] )
+
+// --- Compound Monthly Growth Rate (CMGR) ------------------------------------
+// CMGR is the geometric average monthly growth rate between the first and
+// last observed months. Analogous to CAGR but at monthly granularity.
+// Uses the earliest and latest months with data within the current context.
+CMGR =
+    VAR _firstDate = MIN( 'dim_date'[date] )
+    VAR _lastDate  = MAX( 'dim_date'[date] )
+    VAR _months    = DATEDIFF( _firstDate, _lastDate, MONTH )
+    VAR _startVal  =
+        CALCULATE(
+            [Base Measure],
+            PARALLELPERIOD( 'dim_date'[date], -_months, MONTH )
+        )
+    VAR _endVal = [Base Measure]
+    RETURN
+        IF(
+            _months > 0 && _startVal > 0,
+            POWER( DIVIDE( _endVal, _startVal ), DIVIDE( 1, _months ) ) - 1
+        )
+
+// --- Indexed Performance (base period = 100) ---------------------------------
+// Expresses each period's value as an index relative to a base period.
+// The base period is the earliest visible date (from slicer selection).
+// A value of 120 means 20% above the base.
+Indexed Performance =
+    VAR _basePeriodStart =
+        CALCULATE( MIN( 'dim_date'[date] ), ALLSELECTED( 'dim_date'[date] ) )
+    VAR _basePeriodEnd   = EOMONTH( _basePeriodStart, 0 )
+    VAR _baseValue =
+        CALCULATE(
+            [Base Measure],
+            'dim_date'[date] >= _basePeriodStart && 'dim_date'[date] <= _basePeriodEnd
+        )
+    RETURN
+        DIVIDE( [Base Measure], _baseValue ) * 100
+
+// --- Parallel Period: Same Weekday Last Year ---------------------------------
+// Shifts back 364 days (52 weeks) so the comparison lands on the same
+// day of the week. Useful for retail where day-of-week patterns matter.
+Same Weekday LY =
+    CALCULATE(
+        [Base Measure],
+        DATEADD( 'dim_date'[date], -364, DAY )
+    )
+
+// --- Variance to Budget/Target -----------------------------------------------
+// Assumes a fact_budget table joined to dim_date on the date column.
+// Replace fact_budget[budget_amount] with your budget/target column.
+Budget Value =
+    SUM( 'fact_budget'[budget_amount] )
+
+Variance to Budget =
+    [Base Measure] - [Budget Value]
+
+Variance to Budget % =
+    DIVIDE( [Base Measure] - [Budget Value], [Budget Value] )
+
+// --- Conditional Formatting Helpers ------------------------------------------
+// These measures return integer codes for use with conditional formatting
+// rules in Power BI visuals or as icon set drivers.
+
+// Returns 1 (positive/green), 0 (flat/amber), -1 (negative/red)
+YoY Indicator =
+    VAR _change = [YoY Change %]
+    RETURN
+        SWITCH(
+            TRUE(),
+            _change > 0.005,   1,
+            _change < -0.005, -1,
+            0
+        )
+
+// Returns 1 if on or above budget, -1 if below budget
+Budget Indicator =
+    IF( [Base Measure] >= [Budget Value], 1, -1 )
+
+// Formats the MoM change with an arrow prefix for use in card visuals.
+// Returns a text value: triangle-up/down + formatted percentage.
+MoM Direction Label =
+    VAR _pct = [MoM Change %]
+    RETURN
+        IF(
+            NOT ISBLANK( _pct ),
+            IF( _pct >= 0, UNICHAR(9650), UNICHAR(9660) )
+                & " " & FORMAT( ABS( _pct ), "0.0%" )
+        )

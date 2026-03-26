@@ -1,0 +1,104 @@
+# Registry Asset Schema
+# Tracks assets in the model, pattern, and instruction registry.
+schema_version: "1.0.0"
+schema_name: registry-asset
+description: >
+  Records a registered asset (model, pattern, or instruction) with lifecycle
+  status, usage tracking, and deprecation information.
+
+fields:
+  asset_id:
+    type: string
+    required: true
+    description: Unique identifier for this registry asset.
+    example: "REG-pattern-scd2-hash-001"
+
+  type:
+    type: string
+    required: true
+    description: Type of registry asset.
+    enum:
+      - model
+      - pattern
+      - instruction
+    example: "pattern"
+
+  name:
+    type: string
+    required: true
+    description: Human-readable name for the asset.
+    example: "SCD Type 2 with Hash-Based Change Detection"
+
+  version:
+    type: string
+    required: true
+    description: Semantic version of the asset.
+    example: "1.0.0"
+
+  description:
+    type: string
+    required: true
+    description: Detailed description of what the asset does and when to use it.
+    example: "A reusable pattern for implementing SCD Type 2 slowly changing dimensions using hash-based change detection on business key columns. Supports configurable hash columns and surrogate key generation."
+
+  applicable_scenarios:
+    type: list
+    required: true
+    description: Scenarios where this asset should be used.
+    items:
+      type: string
+    example:
+      - "Dimension tables requiring full history tracking"
+      - "Entities with moderate change frequency (5-20% annual)"
+      - "Tables where business key is stable but attributes change"
+
+  known_limitations:
+    type: list
+    required: true
+    description: Known constraints or edge cases.
+    items:
+      type: string
+    example:
+      - "Not suitable for high-frequency change entities (>50% daily churn)"
+      - "Hash collision risk increases with very large column counts (>50 hash columns)"
+      - "Requires sufficient storage for full history retention"
+
+  validation_status:
+    type: string
+    required: true
+    description: Current validation lifecycle status.
+    enum:
+      - candidate
+      - approved
+      - deprecated
+    example: "approved"
+
+  usage_count:
+    type: integer
+    required: true
+    description: Number of times this asset has been used in deliveries.
+    example: 7
+
+  created_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the asset was registered.
+    example: "2026-01-15T10:00:00Z"
+
+  deprecated_at:
+    type: string
+    required: false
+    description: ISO-8601 timestamp when the asset was deprecated, if applicable.
+    example: null
+
+  sunset_date:
+    type: string
+    required: false
+    description: ISO-8601 date after which the deprecated asset should not be used.
+    example: null
+
+  created_by:
+    type: string
+    required: true
+    description: Identity that registered the asset.
+    example: "operator"

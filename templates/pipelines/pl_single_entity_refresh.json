@@ -1,0 +1,603 @@
+{
+  "name": "pl_single_entity_refresh",
+  "properties": {
+    "description": "Single entity refresh pipeline for targeted reprocessing through all medallion layers: bronze ingest, silver transform, and gold build.",
+    "activities": [
+      {
+        "name": "Step1_IfCondition_LoadType",
+        "type": "IfCondition",
+        "dependsOn": [],
+        "typeProperties": {
+          "expression": {
+            "value": "@equals(pipeline().parameters.load_type, 'full')",
+            "type": "Expression"
+          },
+          "ifTrueActivities": [
+            {
+              "name": "Notebook_BronzeFullIngest",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.02:00:00",
+                "retry": 2,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "nb_bronze_ingest_full",
+                "parameters": {
+                  "source_system": {
+                    "value": {
+                      "value": "@pipeline().parameters.source_system",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "source_table": {
+                    "value": {
+                      "value": "@pipeline().parameters.source_table",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "entity_name": {
+                    "value": {
+                      "value": "@pipeline().parameters.entity_name",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bronze_lakehouse": {
+                    "value": {
+                      "value": "@pipeline().parameters.bronze_lakehouse",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "batch_id": {
+                    "value": {
+                      "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ],
+          "ifFalseActivities": [
+            {
+              "name": "Notebook_BronzeIncrementalIngest",
+              "type": "TridentNotebook",
+              "dependsOn": [],
+              "policy": {
+                "timeout": "0.02:00:00",
+                "retry": 2,
+                "retryIntervalInSeconds": 60,
+                "secureOutput": false,
+                "secureInput": false
+              },
+              "typeProperties": {
+                "notebookId": "nb_bronze_ingest_incremental",
+                "parameters": {
+                  "source_system": {
+                    "value": {
+                      "value": "@pipeline().parameters.source_system",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "source_table": {
+                    "value": {
+                      "value": "@pipeline().parameters.source_table",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "entity_name": {
+                    "value": {
+                      "value": "@pipeline().parameters.entity_name",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "bronze_lakehouse": {
+                    "value": {
+                      "value": "@pipeline().parameters.bronze_lakehouse",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "batch_id": {
+                    "value": {
+                      "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "watermark_column": {
+                    "value": {
+                      "value": "@pipeline().parameters.watermark_column",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  },
+                  "last_watermark_value": {
+                    "value": {
+                      "value": "@pipeline().parameters.last_watermark_value",
+                      "type": "Expression"
+                    },
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "name": "Log_Step1_Success",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Step1_IfCondition_LoadType",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_single_entity_refresh",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "SUCCESS",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Bronze ingest (', pipeline().parameters.load_type, ') completed for ', pipeline().parameters.entity_name)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Log_Step1_Failure",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Step1_IfCondition_LoadType",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_single_entity_refresh",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "FAILED",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Bronze ingest failed for ', pipeline().parameters.entity_name)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Step2_SilverTransform",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Log_Step1_Success",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_silver_transform",
+          "parameters": {
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "source_system": {
+              "value": {
+                "value": "@pipeline().parameters.source_system",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "bronze_lakehouse": {
+              "value": {
+                "value": "@pipeline().parameters.bronze_lakehouse",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "silver_lakehouse": {
+              "value": {
+                "value": "@pipeline().parameters.silver_lakehouse",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Log_Step2_Success",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Step2_SilverTransform",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_single_entity_refresh",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "SUCCESS",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Silver transform completed for ', pipeline().parameters.entity_name)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Log_Step2_Failure",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Step2_SilverTransform",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_single_entity_refresh",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "FAILED",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Silver transform failed for ', pipeline().parameters.entity_name, ': ', activity('Step2_SilverTransform').output.errors[0].Message)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Step3_GoldBuild",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Log_Step2_Success",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.02:00:00",
+          "retry": 1,
+          "retryIntervalInSeconds": 60,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_gold_entity_build",
+          "parameters": {
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "silver_lakehouse": {
+              "value": {
+                "value": "@pipeline().parameters.silver_lakehouse",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "gold_lakehouse": {
+              "value": {
+                "value": "@pipeline().parameters.gold_lakehouse",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Log_Step3_Success",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Step3_GoldBuild",
+            "dependencyConditions": [
+              "Succeeded"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_single_entity_refresh",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "SUCCESS",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Gold build completed for ', pipeline().parameters.entity_name, '. Full entity refresh finished.')",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      },
+      {
+        "name": "Log_Step3_Failure",
+        "type": "TridentNotebook",
+        "dependsOn": [
+          {
+            "activity": "Step3_GoldBuild",
+            "dependencyConditions": [
+              "Failed"
+            ]
+          }
+        ],
+        "policy": {
+          "timeout": "0.00:05:00",
+          "retry": 0,
+          "secureOutput": false,
+          "secureInput": false
+        },
+        "typeProperties": {
+          "notebookId": "nb_log_pipeline_event",
+          "parameters": {
+            "pipeline_name": {
+              "value": "pl_single_entity_refresh",
+              "type": "string"
+            },
+            "entity_name": {
+              "value": {
+                "value": "@pipeline().parameters.entity_name",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "batch_id": {
+              "value": {
+                "value": "@concat(pipeline().parameters.entity_name, '_', pipeline().RunId)",
+                "type": "Expression"
+              },
+              "type": "string"
+            },
+            "status": {
+              "value": "FAILED",
+              "type": "string"
+            },
+            "message": {
+              "value": {
+                "value": "@concat('Gold build failed for ', pipeline().parameters.entity_name, ': ', activity('Step3_GoldBuild').output.errors[0].Message)",
+                "type": "Expression"
+              },
+              "type": "string"
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "entity_name": {
+        "type": "string"
+      },
+      "source_system": {
+        "type": "string"
+      },
+      "source_table": {
+        "type": "string"
+      },
+      "bronze_lakehouse": {
+        "type": "string"
+      },
+      "silver_lakehouse": {
+        "type": "string"
+      },
+      "gold_lakehouse": {
+        "type": "string"
+      },
+      "load_type": {
+        "type": "string",
+        "defaultValue": "incremental"
+      },
+      "watermark_column": {
+        "type": "string",
+        "defaultValue": ""
+      },
+      "last_watermark_value": {
+        "type": "string",
+        "defaultValue": ""
+      }
+    },
+    "annotations": [
+      "single-entity",
+      "refresh",
+      "medallion"
+    ],
+    "lastModifiedByObjectId": "00000000-0000-0000-0000-000000000000",
+    "lastPublishTime": "2026-03-24T00:00:00Z"
+  }
+}

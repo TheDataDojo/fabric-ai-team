@@ -1,0 +1,168 @@
+// ============================================================================
+// COMMON KPI PATTERNS
+// ============================================================================
+// Prerequisites:
+//   - fact_sales table with columns: order_id, customer_id, product_id,
+//     quantity, unit_price, unit_cost, order_date
+//   - dim_date table marked as date table, related to fact_sales[order_date]
+//   - dim_customer table with customer_id
+//   - Adapt table/column names to match your semantic model
+// ============================================================================
+
+// --- Revenue -----------------------------------------------------------------
+// Total revenue calculated at the line level (quantity * unit price).
+Total Revenue =
+    SUMX( 'fact_sales', 'fact_sales'[quantity] * 'fact_sales'[unit_price] )
+
+// --- Cost --------------------------------------------------------------------
+Total Cost =
+    SUMX( 'fact_sales', 'fact_sales'[quantity] * 'fact_sales'[unit_cost] )
+
+// --- Gross Profit ------------------------------------------------------------
+Gross Profit =
+    [Total Revenue] - [Total Cost]
+
+// --- Gross Margin % ----------------------------------------------------------
+// Profit as a share of revenue. DIVIDE returns BLANK when revenue is zero.
+Gross Margin % =
+    DIVIDE( [Gross Profit], [Total Revenue] )
+
+// --- Order Count -------------------------------------------------------------
+Order Count =
+    DISTINCTCOUNT( 'fact_sales'[order_id] )
+
+// --- Average Order Value (AOV) -----------------------------------------------
+// Revenue per distinct order. A key efficiency metric for e-commerce.
+Average Order Value =
+    DIVIDE( [Total Revenue], [Order Count] )
+
+// --- Customer Count (Distinct) -----------------------------------------------
+Customer Count =
+    DISTINCTCOUNT( 'fact_sales'[customer_id] )
+
+// --- Average Revenue Per Customer (ARPC) -------------------------------------
+Avg Revenue Per Customer =
+    DIVIDE( [Total Revenue], [Customer Count] )
+
+// --- Conversion Rate ---------------------------------------------------------
+// Requires a funnel table or separate visit/lead count. Replace the
+// denominator with your actual visitor or lead measure.
+// fact_visits[session_id] represents site visits or leads.
+Total Visits =
+    DISTINCTCOUNT( 'fact_visits'[session_id] )
+
+Conversion Rate =
+    DIVIDE( [Order Count], [Total Visits] )
+
+// --- Retention Rate ----------------------------------------------------------
+// Compares customers who purchased in both the current and previous periods.
+// Uses INTERSECT on customer sets from consecutive months.
+Retained Customers =
+    VAR _currentCustomers =
+        VALUES( 'fact_sales'[customer_id] )
+    VAR _priorCustomers =
+        CALCULATETABLE(
+            VALUES( 'fact_sales'[customer_id] ),
+            PREVIOUSMONTH( 'dim_date'[date] )
+        )
+    VAR _retained = INTERSECT( _currentCustomers, _priorCustomers )
+    RETURN
+        COUNTROWS( _retained )
+
+Prior Period Customer Count =
+    CALCULATE( [Customer Count], PREVIOUSMONTH( 'dim_date'[date] ) )
+
+Retention Rate =
+    DIVIDE( [Retained Customers], [Prior Period Customer Count] )
+
+// --- Top N Filter Pattern ----------------------------------------------------
+// RANKX ranks each product by revenue within the visible context.
+// Use this measure as a visual-level filter (e.g., keep where rank <= 10).
+Product Revenue Rank =
+    IF(
+        HASONEVALUE( 'dim_product'[product_name] ),
+        RANKX(
+            ALLSELECTED( 'dim_product'[product_name] ),
+            [Total Revenue],
+            ,
+            DESC,
+            DENSE
+        )
+    )
+
+// Boolean helper: returns TRUE for the top 10 products by revenue.
+Is Top 10 Product =
+    [Product Revenue Rank] <= 10
+
+// --- Pareto / 80-20 Analysis -------------------------------------------------
+// Cumulative share of revenue when products are sorted descending by revenue.
+// Products whose cumulative share is <= 80% form the "vital few."
+Pareto Cumulative % =
+    VAR _currentRank = [Product Revenue Rank]
+    VAR _cumulativeRevenue =
+        CALCULATE(
+            [Total Revenue],
+            FILTER(
+                ALLSELECTED( 'dim_product'[product_name] ),
+                RANKX(
+                    ALLSELECTED( 'dim_product'[product_name] ),
+                    [Total Revenue],
+                    ,
+                    DESC,
+                    DENSE
+                ) <= _currentRank
+            )
+        )
+    VAR _grandTotal =
+        CALCULATE( [Total Revenue], ALLSELECTED( 'dim_product'[product_name] ) )
+    RETURN
+        DIVIDE( _cumulativeRevenue, _grandTotal )
+
+// Classifies each product as part of the vital few (A) or trivial many (B).
+Pareto Class =
+    IF( [Pareto Cumulative %] <= 0.8, "A - Vital Few", "B - Trivial Many" )
+
+// --- Status Indicator (Traffic Light) ----------------------------------------
+// Returns a label based on configurable thresholds applied to margin %.
+// Green: margin >= 30%, Amber: 15%-30%, Red: below 15%.
+// Adapt thresholds to your business rules.
+Margin Status =
+    VAR _margin = [Gross Margin %]
+    RETURN
+        SWITCH(
+            TRUE(),
+            ISBLANK( _margin ), BLANK(),
+            _margin >= 0.30,    "Green",
+            _margin >= 0.15,    "Amber",
+                                "Red"
+        )
+
+// Numeric version (1/0/-1) for use with conditional formatting rules.
+Margin Status Code =
+    VAR _margin = [Gross Margin %]
+    RETURN
+        SWITCH(
+            TRUE(),
+            ISBLANK( _margin ),  BLANK(),
+            _margin >= 0.30,     1,
+            _margin >= 0.15,     0,
+                                -1
+        )
+
+// --- Revenue Target Achievement ----------------------------------------------
+// Shows percentage of target achieved. Assumes fact_targets[target_amount].
+Target Achievement % =
+    VAR _target = SUM( 'fact_targets'[target_amount] )
+    RETURN
+        DIVIDE( [Total Revenue], _target )
+
+Target Status =
+    VAR _achievement = [Target Achievement %]
+    RETURN
+        SWITCH(
+            TRUE(),
+            ISBLANK( _achievement ), BLANK(),
+            _achievement >= 1.0,     "On Target",
+            _achievement >= 0.9,     "Near Target",
+                                     "Below Target"
+        )

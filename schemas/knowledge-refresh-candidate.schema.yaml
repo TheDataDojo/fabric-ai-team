@@ -1,0 +1,90 @@
+# Knowledge Refresh Candidate Schema
+# Tracks candidates for knowledge refresh through the assessment and promotion lifecycle.
+schema_version: "1.0.0"
+schema_name: knowledge-refresh-candidate
+description: >
+  Records a detected knowledge refresh candidate from detection through
+  assessment, validation, approval, and promotion or deprecation.
+
+fields:
+  candidate_id:
+    type: string
+    required: true
+    description: Unique identifier for this refresh candidate.
+    example: "KRC-2026-0015"
+
+  source:
+    type: string
+    required: true
+    description: Where the candidate was detected.
+    enum:
+      - release_notes
+      - documentation
+      - community
+      - operator
+      - learning_loop
+    example: "release_notes"
+
+  classification:
+    type: string
+    required: true
+    description: Urgency classification of the candidate.
+    enum:
+      - critical
+      - standard
+      - informational
+      - not_applicable
+    example: "standard"
+
+  description:
+    type: string
+    required: true
+    description: Human-readable description of the knowledge change.
+    example: "Microsoft Fabric Runtime 1.3 introduces V-Order optimization for Delta tables."
+
+  affected_assets:
+    type: list
+    required: true
+    description: List of assets, templates, or patterns potentially affected by this change.
+    items:
+      type: string
+    example:
+      - "templates/notebooks/nb_bronze_ingest_full.py"
+      - "policies/capacity-finops-performance.md"
+
+  assessment_status:
+    type: string
+    required: true
+    description: Current status in the refresh lifecycle.
+    enum:
+      - detected
+      - assessing
+      - validated
+      - approved
+      - promoted
+      - deprecated
+    example: "detected"
+
+  validation_evidence:
+    type: string
+    required: false
+    description: Evidence from validation testing (isolated test results, regression comparison).
+    example: "Regression test in isolated workspace shows 15% write performance improvement with V-Order enabled."
+
+  approval_record:
+    type: string
+    required: false
+    description: Reference to the approval record if approved.
+    example: "APR-KRC-2026-0015-01"
+
+  promotion_record:
+    type: string
+    required: false
+    description: Reference to the promotion record if promoted to the shared system.
+    example: "PROM-KRC-2026-0015-01"
+
+  timestamp:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the candidate was first detected.
+    example: "2026-03-25T08:00:00Z"

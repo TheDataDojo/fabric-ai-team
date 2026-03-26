@@ -1,0 +1,105 @@
+# Execution Journal Schema
+# Append-only event log capturing every significant event during request execution.
+schema_version: "1.0.0"
+schema_name: execution-journal
+description: >
+  Append-only event log for a request. Each entry records a timestamped
+  event with its type, acting capability, and contextual detail.
+
+# The 12 canonical event types:
+#   status_change        - Request status transitioned to a new state
+#   capability_start     - A capability began execution
+#   capability_end       - A capability completed execution
+#   gate_start           - A quality gate evaluation began
+#   gate_result          - A quality gate evaluation completed
+#   approval_request     - An approval was requested
+#   approval_decision    - An approval decision was received
+#   assumption_recorded  - A new assumption was logged
+#   checkpoint_created   - A resumable checkpoint was saved
+#   error                - An error occurred during execution
+#   escalation           - The request was escalated to a human or higher authority
+#   permission_elevation - Elevated permissions were requested or granted
+
+fields:
+  journal_id:
+    type: string
+    required: true
+    description: Unique identifier for this journal instance.
+    example: "ej-2025-0042"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the request this journal belongs to.
+    example: "req-2025-0042"
+
+  entries:
+    type: list
+    required: true
+    description: Ordered, append-only list of journal entries.
+    items:
+      entry_id:
+        type: string
+        required: true
+        description: Unique identifier for this entry within the journal.
+        example: "ej-2025-0042-0001"
+
+      timestamp:
+        type: string
+        required: true
+        description: ISO-8601 timestamp when the event occurred.
+        example: "2025-11-11T08:00:00Z"
+
+      event_type:
+        type: string
+        required: true
+        description: >
+          Classification of the event. Must be one of the 12 canonical
+          event types listed in the header comment.
+        enum:
+          - status_change
+          - capability_start
+          - capability_end
+          - gate_start
+          - gate_result
+          - approval_request
+          - approval_decision
+          - assumption_recorded
+          - checkpoint_created
+          - error
+          - escalation
+          - permission_elevation
+        example: "capability_start"
+
+      capability:
+        type: string
+        required: false
+        description: The capability or agent that produced this event.
+        example: "fabric-engineer"
+
+      detail:
+        type: string
+        required: true
+        description: Human-readable description of what happened.
+        example: "Started bronze pipeline creation for SalesOrder entity."
+
+      actor:
+        type: string
+        required: true
+        description: Identity of the agent, system, or person that triggered the event.
+        example: "fabric-engineer"
+
+      duration_ms:
+        type: integer
+        required: false
+        description: Duration of the event in milliseconds, if applicable.
+        example: 4500
+
+      metadata:
+        type: map
+        required: false
+        description: Arbitrary key-value pairs for event-specific context.
+        example:
+          from_state: "planned"
+          to_state: "executing"
+          gate: "G1"

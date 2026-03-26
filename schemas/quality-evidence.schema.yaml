@@ -1,0 +1,117 @@
+# Quality Evidence Schema
+# Records gate pass/fail evidence with checklist results.
+schema_version: "1.0.0"
+schema_name: quality-evidence
+description: >
+  Captures the evidence produced when a quality gate is evaluated,
+  including checklist items, failure reasons, and sign-off.
+
+fields:
+  evidence_id:
+    type: string
+    required: true
+    description: Unique identifier for this evidence record.
+    example: "qe-2025-0042-G2"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the request under review.
+    example: "req-2025-0042"
+
+  gate:
+    type: string
+    required: true
+    description: Quality gate being evaluated.
+    enum: [G0, G1, G2, G3, G4, G5]
+    example: "G2"
+
+  result:
+    type: string
+    required: true
+    description: Overall gate result.
+    enum: [pass, fail]
+    example: "pass"
+
+  executed_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the gate was evaluated.
+    example: "2025-11-11T14:00:00Z"
+
+  executed_by:
+    type: string
+    required: true
+    description: Agent or person who performed the evaluation.
+    example: "qa-reviewer"
+
+  checklist_items:
+    type: list
+    required: true
+    description: Individual checklist items evaluated at the gate.
+    items:
+      item:
+        type: string
+        required: true
+        description: Description of the checklist criterion.
+        example: "All columns have correct data types"
+      result:
+        type: string
+        required: true
+        description: Result for this specific item.
+        enum: [pass, fail, not_applicable]
+        example: "pass"
+      notes:
+        type: string
+        required: false
+        description: Additional notes or observations for this item.
+        example: "Verified against source schema documentation."
+
+  rework_cycle:
+    type: integer
+    required: true
+    description: Number of rework iterations before this evaluation (0 = first attempt).
+    example: 0
+
+  failure_reasons:
+    type: list
+    required: false
+    description: Specific reasons for gate failure, if result is fail.
+    items:
+      type: string
+    example: ["Missing not-null constraint on OrderId", "No watermark column defined"]
+
+  artifacts_reviewed:
+    type: list
+    required: false
+    description: List of artifact names or references that were reviewed.
+    items:
+      type: string
+    example: ["Bronze_SalesOrder_Pipeline", "bronze_salesorder_table_def"]
+
+  recommendations:
+    type: string
+    required: false
+    description: Reviewer recommendations for improvement or next steps.
+    example: "Add data quality checks for null values before silver layer."
+
+  sign_off:
+    type: object
+    required: false
+    description: Formal sign-off if the gate passed.
+    fields:
+      signed_by:
+        type: string
+        required: true
+        description: Identity of the person signing off.
+        example: "jane.doe@contoso.com"
+      signed_at:
+        type: string
+        required: true
+        description: ISO-8601 timestamp of sign-off.
+        example: "2025-11-11T14:30:00Z"
+      comment:
+        type: string
+        required: false
+        description: Optional sign-off comment.
+        example: "Bronze layer meets all quality criteria."

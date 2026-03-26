@@ -1,0 +1,101 @@
+# Regression Report Schema
+# Captures regression test results comparing current outputs to baselines.
+schema_version: "1.0.0"
+schema_name: regression-report
+description: >
+  Structured regression report comparing current data outputs and performance
+  against captured baselines, with per-entity deviation classification.
+
+fields:
+  report_id:
+    type: string
+    required: true
+    description: Unique identifier for this regression report.
+    example: "REG-req-2025-0042-001"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the parent request.
+    example: "req-2025-0042"
+
+  baseline_ref:
+    type: string
+    required: true
+    description: Reference to the baseline used for comparison.
+    example: "baseline-proj-0087-2026-03-20"
+
+  baseline_captured_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the baseline was captured.
+    example: "2026-03-20T10:00:00Z"
+
+  comparison_results:
+    type: list
+    required: true
+    description: Per-entity, per-metric comparison results.
+    items:
+      entity:
+        type: string
+        required: true
+        description: Entity name.
+        example: "fact_sales_orders"
+      metric:
+        type: string
+        required: true
+        description: Metric being compared.
+        example: "row_count"
+      baseline_value:
+        type: string
+        required: true
+        description: Value from the baseline.
+        example: "5000000"
+      current_value:
+        type: string
+        required: true
+        description: Current value.
+        example: "5000147"
+      deviation_percent:
+        type: number
+        required: true
+        description: Percentage deviation from baseline.
+        example: 0.003
+      classification:
+        type: string
+        required: true
+        description: Deviation classification.
+        enum:
+          - match
+          - acceptable_deviation
+          - regression
+          - improvement
+        example: "acceptable_deviation"
+
+  overall_result:
+    type: string
+    required: true
+    description: Overall regression test result.
+    enum:
+      - pass
+      - pass_with_deviations
+      - fail
+    example: "pass_with_deviations"
+
+  executed_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the regression test was executed.
+    example: "2026-03-25T14:00:00Z"
+
+  executed_by:
+    type: string
+    required: true
+    description: Identity that executed the regression test.
+    example: "agent"
+
+  notes:
+    type: string
+    required: false
+    description: Additional notes or observations.
+    example: "Minor row count increase due to new orders received between baseline and test execution."

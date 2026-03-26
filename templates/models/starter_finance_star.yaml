@@ -1,0 +1,249 @@
+# =============================================================================
+# Finance / General Ledger Star Schema – Starter Template
+# Grain: one row per GL journal entry line
+# =============================================================================
+#
+# Mermaid ER diagram:
+#
+# ```mermaid
+# erDiagram
+#     fact_general_ledger }o--|| dim_date        : "date_key"
+#     fact_general_ledger }o--|| dim_account     : "account_key"
+#     fact_general_ledger }o--|| dim_cost_center : "cost_center_key"
+#     fact_general_ledger }o--|| dim_entity      : "entity_key"
+#     fact_general_ledger }o--|| dim_currency    : "currency_key"
+#
+#     fact_general_ledger {
+#         int date_key
+#         int account_key
+#         int cost_center_key
+#         int entity_key
+#         int currency_key
+#         string journal_id
+#         int line_number
+#         string posting_reference
+#         decimal debit_amount
+#         decimal credit_amount
+#         decimal net_amount
+#         decimal functional_amount
+#         timestamp _loaded_at
+#         string _load_batch_id
+#     }
+#     dim_account {
+#         int account_key PK
+#         string account_id
+#         string account_name
+#         string account_type
+#         string account_category
+#         string account_subcategory
+#         boolean is_control_account
+#         string parent_account_id
+#     }
+#     dim_cost_center {
+#         int cost_center_key PK
+#         string cost_center_id
+#         string name
+#         string department
+#         string division
+#         int hierarchy_level
+#         string parent_id
+#     }
+#     dim_entity {
+#         int entity_key PK
+#         string entity_id
+#         string entity_name
+#         string entity_type
+#         string country
+#         string currency_code
+#         string consolidation_group
+#     }
+#     dim_currency {
+#         int currency_key PK
+#         string currency_code
+#         string currency_name
+#         int decimal_places
+#         string symbol
+#     }
+# ```
+
+schema_name: finance_star
+description: >
+  General-ledger star schema for financial reporting and consolidation.
+  Each fact row is a single line within a posted journal entry, supporting
+  drill-down by account, cost centre, legal entity, and currency.
+
+# ---------------------------------------------------------------------------
+# Fact table
+# ---------------------------------------------------------------------------
+fact_table:
+  name: fact_general_ledger
+  grain: "One row per GL journal entry line"
+  lakehouse_destination: gold.finance.fact_general_ledger
+
+  measures:
+    - name: debit_amount
+      data_type: "decimal(18,4)"
+      description: "Debit value in transaction currency (zero when credit)"
+      example: 15000.0000
+    - name: credit_amount
+      data_type: "decimal(18,4)"
+      description: "Credit value in transaction currency (zero when debit)"
+      example: 0.0000
+    - name: net_amount
+      data_type: "decimal(18,4)"
+      description: "debit_amount - credit_amount; positive = debit, negative = credit"
+      example: 15000.0000
+    - name: functional_amount
+      data_type: "decimal(18,4)"
+      description: "Net amount converted to the reporting entity's functional currency"
+      example: 270000.0000
+
+  dimension_keys:
+    - name: date_key
+      data_type: int
+      references: dim_date.date_key
+      description: "Posting date in YYYYMMDD format"
+      example: 20260131
+    - name: account_key
+      data_type: int
+      references: dim_account.account_key
+      description: "Surrogate key for the chart-of-accounts entry"
+    - name: cost_center_key
+      data_type: int
+      references: dim_cost_center.cost_center_key
+      description: "Surrogate key for the cost centre or profit centre"
+    - name: entity_key
+      data_type: int
+      references: dim_entity.entity_key
+      description: "Surrogate key for the legal entity or company code"
+    - name: currency_key
+      data_type: int
+      references: dim_currency.currency_key
+      description: "Surrogate key for the transaction currency"
+
+  degenerate_dimensions:
+    - name: journal_id
+      data_type: string
+      description: "Source journal entry identifier"
+      example: "JE-2026-003417"
+    - name: line_number
+      data_type: int
+      description: "Line sequence within the journal entry"
+      example: 1
+    - name: posting_reference
+      data_type: string
+      description: "Free-text reference or memo from the poster"
+      example: "Monthly depreciation – building"
+
+  audit_columns:
+    - name: _loaded_at
+      data_type: timestamp
+      description: "UTC timestamp when this row was written to the lakehouse"
+      example: "2026-02-01T06:15:30Z"
+    - name: _load_batch_id
+      data_type: string
+      description: "Pipeline run ID for lineage"
+      example: "run-20260201-061500"
+
+# ---------------------------------------------------------------------------
+# Dimension tables
+# ---------------------------------------------------------------------------
+dimensions:
+  - name: dim_account
+    scd_type: 1
+    scd_type_rationale: >
+      Chart of accounts changes are structural corrections applied retroactively;
+      historical account hierarchies are rarely analysed, making SCD1 appropriate.
+    surrogate_key: account_key
+    natural_key: account_id
+    lakehouse_destination: gold.finance.dim_account
+    columns:
+      - { name: account_key,         data_type: int,     description: "Surrogate key" }
+      - { name: account_id,          data_type: string,  description: "GL account number",                  example: "4010-100" }
+      - { name: account_name,        data_type: string,  description: "Descriptive account name",            example: "Product Revenue – Domestic" }
+      - { name: account_type,        data_type: string,  description: "One of: Asset, Liability, Equity, Revenue, Expense", example: "Revenue" }
+      - { name: account_category,    data_type: string,  description: "Grouping within account type",        example: "Operating Revenue" }
+      - { name: account_subcategory, data_type: string,  description: "Finer grouping",                      example: "Product Sales" }
+      - { name: is_control_account,  data_type: boolean, description: "True if this is a sub-ledger control account", example: false }
+      - { name: parent_account_id,   data_type: string,  description: "Parent in the account hierarchy for roll-ups", example: "4010" }
+
+  - name: dim_cost_center
+    scd_type: 2
+    scd_type_rationale: >
+      Organisational restructures reassign cost centres to different departments
+      or divisions.  Tracking history ensures prior-period reports remain accurate.
+    tracked_columns_type2:
+      - department
+      - division
+      - hierarchy_level
+      - parent_id
+    overwritten_columns_type1:
+      - name
+    surrogate_key: cost_center_key
+    natural_key: cost_center_id
+    lakehouse_destination: gold.finance.dim_cost_center
+    columns:
+      - { name: cost_center_key,  data_type: int,    description: "Surrogate key" }
+      - { name: cost_center_id,   data_type: string, description: "Source cost-centre code",        example: "CC-320" }
+      - { name: name,             data_type: string, description: "Cost centre display name",       example: "Marketing – Digital" }
+      - { name: department,       data_type: string, description: "Owning department",               example: "Marketing" }
+      - { name: division,         data_type: string, description: "Business division",               example: "Consumer Products" }
+      - { name: hierarchy_level,  data_type: int,    description: "Depth in the hierarchy (1=top)",  example: 3 }
+      - { name: parent_id,        data_type: string, description: "Parent cost-centre code",         example: "CC-300" }
+
+  - name: dim_entity
+    scd_type: 1
+    scd_type_rationale: >
+      Legal entities are created or retired infrequently.  Attribute corrections
+      (country, currency) are applied in place.
+    surrogate_key: entity_key
+    natural_key: entity_id
+    lakehouse_destination: gold.finance.dim_entity
+    columns:
+      - { name: entity_key,          data_type: int,    description: "Surrogate key" }
+      - { name: entity_id,           data_type: string, description: "Company code",                    example: "ZA01" }
+      - { name: entity_name,         data_type: string, description: "Legal name",                      example: "Intellicia (Pty) Ltd" }
+      - { name: entity_type,         data_type: string, description: "Operating, Holding, or JV",       example: "Operating" }
+      - { name: country,             data_type: string, description: "Country of incorporation (ISO)",   example: "ZA" }
+      - { name: currency_code,       data_type: string, description: "Functional currency ISO 4217",    example: "ZAR" }
+      - { name: consolidation_group, data_type: string, description: "Group used during consolidation", example: "Africa" }
+
+  - name: dim_currency
+    scd_type: 0
+    scd_type_rationale: >
+      Currency master data (code, name, symbol) is fixed by ISO 4217 and
+      never changes once created.
+    surrogate_key: currency_key
+    natural_key: currency_code
+    lakehouse_destination: gold.finance.dim_currency
+    columns:
+      - { name: currency_key,    data_type: int,    description: "Surrogate key" }
+      - { name: currency_code,   data_type: string, description: "ISO 4217 three-letter code", example: "ZAR" }
+      - { name: currency_name,   data_type: string, description: "Full currency name",          example: "South African Rand" }
+      - { name: decimal_places,  data_type: int,    description: "Standard minor-unit precision", example: 2 }
+      - { name: symbol,          data_type: string, description: "Display symbol",              example: "R" }
+
+# ---------------------------------------------------------------------------
+# Relationships
+# ---------------------------------------------------------------------------
+relationships:
+  - fact: fact_general_ledger.date_key
+    dimension: dim_date.date_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_general_ledger.account_key
+    dimension: dim_account.account_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_general_ledger.cost_center_key
+    dimension: dim_cost_center.cost_center_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_general_ledger.entity_key
+    dimension: dim_entity.entity_key
+    cardinality: "many-to-one"
+    required: true
+  - fact: fact_general_ledger.currency_key
+    dimension: dim_currency.currency_key
+    cardinality: "many-to-one"
+    required: true

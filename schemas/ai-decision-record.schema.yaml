@@ -1,0 +1,96 @@
+# AI Decision Record Schema
+# Captures structured records of AI-assisted decisions with evidence and confidence.
+schema_version: "1.0.0"
+schema_name: ai-decision-record
+description: >
+  Records every AI-assisted decision made during request processing, including
+  the decision category, evidence references, confidence score, grounding
+  citations, and outcome. Used for audit, calibration, and learning.
+
+fields:
+  decision_id:
+    type: string
+    required: true
+    description: Unique identifier for this decision record.
+    example: "DEC-req-2025-0042-003"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the parent request.
+    example: "req-2025-0042"
+
+  step_id:
+    type: string
+    required: true
+    description: Identifier of the execution step where the decision was made.
+    example: "step-003-scd-strategy"
+
+  category:
+    type: string
+    required: true
+    description: Decision category per /policies/ai-decision-policy.md.
+    enum:
+      - deterministic_required
+      - ai_assisted
+      - ai_preferred_grounded
+      - human_approval_required
+    example: "ai_preferred_grounded"
+
+  description:
+    type: string
+    required: true
+    description: Human-readable description of the decision being made.
+    example: "Select SCD strategy for dim_customer based on business requirements and source profiling."
+
+  evidence_references:
+    type: list
+    required: true
+    description: List of evidence items consulted for the decision.
+    items:
+      type: string
+    example:
+      - "profiling-report-customers-v1"
+      - "pattern-lib-scd2-standard"
+      - "ADR-017-customer-history"
+
+  confidence_score:
+    type: number
+    required: false
+    description: >
+      Confidence score between 0.0 and 1.0. Nullable for deterministic_required
+      decisions where confidence is not applicable.
+    example: 0.85
+
+  grounding_citations:
+    type: list
+    required: false
+    description: >
+      Specific citations grounding the decision. Required for ai_preferred_grounded
+      decisions. Nullable for other categories.
+    items:
+      type: string
+    example:
+      - "Kimball Group: SCD Type 2 is appropriate when full history tracking is required"
+      - "Source profiling shows customer address changes at 12% annual rate"
+
+  outcome:
+    type: string
+    required: true
+    description: The decision outcome or selected option.
+    example: "SCD Type 2 selected for dim_customer with hash-based change detection"
+
+  actor:
+    type: string
+    required: true
+    description: Who made or approved the decision.
+    enum:
+      - system
+      - operator
+    example: "system"
+
+  timestamp:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the decision was recorded.
+    example: "2026-03-25T10:30:00Z"

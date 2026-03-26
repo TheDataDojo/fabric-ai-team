@@ -1,0 +1,179 @@
+# Routing Manifest Schema
+# Output of the request-analyst capability describing how a request should be executed.
+schema_version: "1.0.0"
+schema_name: routing-manifest
+description: >
+  Produced by request-analyst after triage. Defines the workflow path,
+  capability sequence, applicable gates, and approval requirements.
+
+fields:
+  request_id:
+    type: string
+    required: true
+    description: Reference to the originating request.
+    example: "req-2025-0042"
+
+  request_type:
+    type: string
+    required: true
+    description: Classified request type from triage.
+    enum:
+      - new_build
+      - enhancement
+      - bug_fix
+      - refactor
+      - data_model_change
+      - deployment
+      - investigation
+      - documentation
+    example: "new_build"
+
+  tier:
+    type: integer
+    required: true
+    description: Complexity tier assigned during triage.
+    enum: [1, 2, 3]
+    example: 2
+
+  priority:
+    type: string
+    required: true
+    description: Business priority assigned during triage.
+    enum: [critical, high, medium, low]
+    example: "high"
+
+  risk_classification:
+    type: string
+    required: true
+    description: Overall risk classification for the request.
+    enum: [low, medium, high, critical]
+    example: "medium"
+
+  workflow_ref:
+    type: string
+    required: true
+    description: Reference to the workflow template that governs execution.
+    example: "wf-tier2-new-build"
+
+  capability_sequence:
+    type: list
+    required: true
+    description: Ordered list of capabilities to execute.
+    items:
+      capability:
+        type: string
+        required: true
+        description: Name of the capability or skill.
+        example: "fabric-engineer"
+      action:
+        type: string
+        required: true
+        description: Specific action within the capability.
+        example: "create_bronze_pipeline"
+      order:
+        type: integer
+        required: true
+        description: Execution order (1-based).
+        example: 1
+
+  gates_applicable:
+    type: list
+    required: true
+    description: Quality gates that apply to this request.
+    items:
+      type: string
+      enum: [G0, G1, G2, G3, G4, G5]
+    example: [G0, G1, G2, G3, G4, G5]
+
+  approval_requirements:
+    type: object
+    required: true
+    description: Defines who must approve and under what conditions.
+    fields:
+      requires_human_approval:
+        type: boolean
+        required: true
+        description: Whether a human must approve before execution.
+        example: true
+      approval_gates:
+        type: list
+        required: false
+        description: Specific gates that require approval.
+        items:
+          type: string
+          enum: [G0, G1, G2, G3, G4, G5]
+        example: [G2, G4]
+      approver_role:
+        type: string
+        required: false
+        description: Role required for approval.
+        example: "project-lead"
+
+  estimated_complexity:
+    type: string
+    required: true
+    description: Estimated effort level for the request.
+    enum: [trivial, low, medium, high, very_high]
+    example: "medium"
+
+  entry_point:
+    type: string
+    required: true
+    description: First capability to invoke when execution begins.
+    example: "fabric-engineer"
+
+  dependencies:
+    type: list
+    required: false
+    description: List of prerequisite request IDs or external dependencies.
+    items:
+      type: string
+    example: ["req-2025-0040", "req-2025-0041"]
+
+  # v3.3 Extension Fields
+  capacity_budget:
+    type: object
+    required: false
+    description: Capacity budget constraints from FinOps assessment per /policies/capacity-finops-performance.md.
+    fields:
+      monthly_cu_limit:
+        type: number
+        required: false
+        description: Monthly compute unit limit.
+        example: 5000
+      alert_threshold_percent:
+        type: number
+        required: false
+        description: Percentage of budget at which to alert.
+        example: 80
+
+  size_classification:
+    type: string
+    required: false
+    description: Service packaging size classification per /policies/service-packaging-guardrails.md.
+    enum: [small, medium, large, extra_large]
+    example: "medium"
+
+  blast_radius:
+    type: string
+    required: false
+    description: Assessed blast radius from change impact analysis per /policies/change-impact-blast-radius.md.
+    enum: [isolated, contained, cross_domain, cross_project]
+    example: "contained"
+
+  capability_maturity:
+    type: list
+    required: false
+    description: Per-step capability maturity levels per /policies/capability-maturity-matrix.md.
+    items:
+      capability:
+        type: string
+        required: true
+        description: Capability name.
+        example: "fabric-engineer"
+      maturity_level:
+        type: string
+        required: true
+        description: Current maturity level.
+        enum: [M1, M2, M3, M4]
+        example: "M3"

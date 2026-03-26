@@ -1,0 +1,100 @@
+# Checkpoint Schema
+# Captures a resumable snapshot of execution state.
+schema_version: "1.0.0"
+schema_name: checkpoint
+description: >
+  A point-in-time snapshot that enables execution to resume after
+  interruption, failure, or planned pause.
+
+fields:
+  checkpoint_id:
+    type: string
+    required: true
+    description: Unique identifier for this checkpoint.
+    example: "chk-2025-0042-003"
+
+  request_id:
+    type: string
+    required: true
+    description: Reference to the request this checkpoint belongs to.
+    example: "req-2025-0042"
+
+  state:
+    type: string
+    required: true
+    description: The execution state at the time of checkpoint creation.
+    enum:
+      - received
+      - triaged
+      - waiting_for_context
+      - planned
+      - awaiting_approval
+      - executing
+      - qa_failed
+      - blocked
+      - ready_for_delivery
+      - delivered
+      - closed
+      - cancelled
+    example: "executing"
+
+  capability:
+    type: string
+    required: true
+    description: The capability that was active when the checkpoint was created.
+    example: "fabric-engineer"
+
+  step:
+    type: string
+    required: true
+    description: The specific step within the capability at checkpoint time.
+    example: "create_bronze_table"
+
+  created_at:
+    type: string
+    required: true
+    description: ISO-8601 timestamp when the checkpoint was created.
+    example: "2025-11-11T09:45:00Z"
+
+  artifacts_snapshot:
+    type: list
+    required: false
+    description: List of artifacts that existed at checkpoint time.
+    items:
+      name:
+        type: string
+        required: true
+        description: Artifact name.
+        example: "Bronze_SalesOrder_Pipeline"
+      path:
+        type: string
+        required: true
+        description: Path to the artifact.
+        example: "pipelines/bronze/sales_order_ingestion.json"
+      checksum:
+        type: string
+        required: true
+        description: SHA-256 checksum at checkpoint time.
+        example: "a3f2b8c1d4e5f60718293a4b5c6d7e8f9a0b1c2d"
+
+  execution_context:
+    type: map
+    required: false
+    description: Key-value pairs capturing runtime context needed for resume.
+    example:
+      last_processed_entity: "SalesOrder"
+      pending_entities: ["SalesOrderLine", "SalesOrderDetail"]
+      workspace_id: "ws-dev-001"
+      retry_count: 1
+
+  resumable:
+    type: boolean
+    required: true
+    description: Whether execution can be safely resumed from this checkpoint.
+    example: true
+
+  notes:
+    type: string
+    required: false
+    description: Additional context about why the checkpoint was created.
+    example: "Checkpoint before starting SalesOrderLine ingestion."
