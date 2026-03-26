@@ -164,6 +164,7 @@ invokes them according to these rules:
 ```
 request-analyst → G0 → environment-scout → source-data-analyst →
 dimensional-modeler → G1 → [awaiting_approval if required] →
+[Stage -1: OMG if enabled → awaiting_approval (OMG) → approved] →
 fabric-engineer ∥ semantic-model-builder → G2 → G3 →
 documentation-engineer → G4 → G5
 ```
@@ -172,6 +173,7 @@ documentation-engineer → G4 → G5
 ```
 request-analyst → G0 → environment-scout → source-data-analyst →
 dimensional-modeler (scoped to phase) → G1 →
+[Stage -1: OMG if enabled → awaiting_approval (OMG) → approved] →
 fabric-engineer → G2 → G3 →
 documentation-engineer → G4 → G5
 ```
@@ -180,6 +182,7 @@ documentation-engineer → G4 → G5
 ```
 request-analyst → G0 → environment-scout → source-data-analyst →
 dimensional-modeler (augmentation mode) → G1 →
+[Stage -1: OMG if enabled → awaiting_approval (OMG) → approved] →
 fabric-engineer or semantic-model-builder → G2 → G3 →
 documentation-engineer → G4 → G5
 ```
@@ -770,6 +773,68 @@ provenance:
 2. The `child_artifacts` list must include every artifact produced during the request lifecycle, with its hash for chain verification.
 3. The `provenance_chain_complete` flag is set to `true` only if the quality-assurance-analyst confirmed chain integrity at G5.
 4. The orchestrator's provenance block is the root of the provenance tree — all other skills' provenance blocks are children.
+
+---
+
+## v3.3 Extension: Onboarding & Modeling Gate (OMG) — Stage -1
+
+The orchestrator manages the optional Onboarding & Modeling Gate as Stage -1 in the
+pipeline. OMG is disabled by default and has zero impact when not enabled.
+
+### OMG Check Procedure
+
+1. After G1 design review completes, check `onboarding_modeling_gate.enabled` in the
+   customer/project/request context.
+2. If `enabled == false` or absent: **skip entirely** — proceed to Stage 0.
+3. If `enabled == true`: invoke the OMG workflow (`workflows/onboarding-modeling-gate.md`).
+
+### OMG Sequencing
+
+```
+G1 (design review) → OMG check
+  ├── disabled → Stage 0 (existing flow)
+  └── enabled  → OMG artifact generation → OMG validation → awaiting_approval (OMG)
+                   ├── approved → Stage 0
+                   ├── approved_with_conditions → Stage 0 (conditions recorded)
+                   └── denied → blocked (hard stop per execution-gating.md)
+```
+
+### OMG Capability Invocations
+
+When OMG is enabled, the orchestrator invokes these capabilities in sequence:
+
+1. `dimensional-modeler` — generate dimensional model package
+2. `source-data-analyst` — generate mapping document (per `source_layer` config)
+3. `semantic-model-builder` — generate KPI/measures catalog
+4. `dimensional-modeler` — generate star schema representation
+5. `orchestrator` (self) — assemble approval package, validate, register metadata
+
+### OMG Reuse Check
+
+Before generating new OMG artifacts, check for existing approved packages:
+
+1. Query `artifact_` registry for `artifact_type = omg_package` with `status = approved`.
+2. If found, load as baseline for augmentation (inherit conformed dimensions, extend mappings).
+3. Log reuse decision in `ai_` domain.
+
+### OMG Re-Ingestion
+
+When a customer returns a reviewed package:
+
+1. Version the returned package (increment `package_version`).
+2. Validate against OMG schemas.
+3. Diff against current metadata.
+4. Update control metadata with new version.
+5. Check `decision == approved` to proceed.
+
+### OMG Decision Categories
+
+| Decision | Category | Examples |
+|---|---|---|
+| `omg_gate_check` | Deterministic | "OMG enabled — invoking Stage -1" |
+| `omg_artifact_generation` | AI-Assisted | "Generated 47 mapping records from source profiling" |
+| `omg_reuse` | AI-Assisted | "Reusing 3 conformed dimensions from prior approved package" |
+| `omg_approval_routing` | Deterministic | "Package assembled — transitioning to awaiting_approval" |
 
 ---
 

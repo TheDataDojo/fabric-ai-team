@@ -1,0 +1,31 @@
+# OMG Configuration Schema
+# ============================================================================
+# Version     : 1.0.0
+# policy_ref  : policies/onboarding-modeling-gate.md Section 3
+# Description : Defines the configuration model for the Onboarding & Modeling Gate.
+# ============================================================================
+
+schema_version: "1.0.0"
+schema_name: omg-config
+description: >
+  Configuration for the Onboarding & Modeling Gate. Embedded in customer context,
+  project context, or request payload. Controls whether OMG is active and which
+  source layer drives artifact generation.
+
+fields:
+  enabled:
+    type: boolean
+    required: true
+    description: "Whether OMG is active. Default: false."
+    default: false
+    example: true
+
+  source_layer:
+    type: string
+    required: true
+    description: "Source layer that drives mapping generation."
+    enum:
+      - bronze
+      - silver
+    default: bronze
+    example: "bronze"

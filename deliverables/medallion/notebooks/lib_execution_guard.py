@@ -45,6 +45,7 @@ OPERATION_IMPACT = {
     "gold_view_write":              "high",
     "silver_scd2_write":            "high",
     "cross_customer_operation":     "high",
+    "omg_approval":                 "high",     # OMG gate (when enabled)
     # Medium — hard gate in test + prod only
     "silver_transform_write":       "medium",
     "silver_merge":                 "medium",

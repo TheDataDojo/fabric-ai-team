@@ -1,0 +1,140 @@
+# OMG Approval Package Schema
+# ============================================================================
+# Version     : 1.0.0
+# policy_ref  : policies/onboarding-modeling-gate.md Section 5.5
+# Description : Defines the structure of the OMG approval package that bundles
+#               all OMG artifacts for customer sign-off.
+# ============================================================================
+
+schema_version: "1.0.0"
+schema_name: omg-approval-package
+description: >
+  Versioned approval package that bundles all OMG artifacts (mapping document,
+  dimensional model, KPI catalog, star schema) into a single reviewable unit
+  with integrity hashes and approval tracking.
+
+fields:
+  package_id:
+    type: string
+    required: true
+    description: "Unique package identifier: OMG-{customer_id}-{seq}."
+    example: "OMG-contoso-001"
+
+  package_version:
+    type: string
+    required: true
+    description: "Semantic version of this package."
+    example: "1.0.0"
+
+  customer_id:
+    type: string
+    required: true
+    description: "Customer this package belongs to."
+    example: "contoso"
+
+  request_id:
+    type: string
+    required: true
+    description: "Parent request identifier."
+    example: "REQ-contoso-042"
+
+  source_layer:
+    type: string
+    required: true
+    description: "Source layer configuration used to generate this package."
+    enum:
+      - bronze
+      - silver
+    example: "bronze"
+
+  artifact_set_hash:
+    type: string
+    required: true
+    description: "SHA-256 hash of all constituent artifact hashes concatenated."
+    example: "a3f2b8c1d4e5f67890abcdef1234567890abcdef1234567890abcdef12345678"
+
+  artifacts:
+    type: list
+    required: true
+    description: "List of artifacts included in this package."
+    items:
+      artifact_type:
+        type: string
+        required: true
+        description: "Type of artifact."
+        enum:
+          - mapping_document
+          - dimensional_model
+          - kpi_catalog
+          - star_schema
+        example: "mapping_document"
+      artifact_id:
+        type: string
+        required: true
+        description: "Unique artifact identifier."
+        example: "MAP-contoso-001"
+      artifact_hash:
+        type: string
+        required: true
+        description: "SHA-256 hash of this artifact."
+        example: "b4c3d2e1f0..."
+      record_count:
+        type: integer
+        required: false
+        description: "Number of records in this artifact (for tabular artifacts)."
+        example: 47
+
+  approver:
+    type: string
+    required: false
+    description: "Identity of reviewer. Populated on review."
+    example: "john.doe@contoso.com"
+
+  decision:
+    type: string
+    required: false
+    description: "Approval decision. Populated on review."
+    enum:
+      - pending
+      - approved
+      - approved_with_conditions
+      - denied
+    example: "pending"
+
+  comments:
+    type: string
+    required: false
+    description: "Reviewer comments."
+    example: ""
+
+  conditions:
+    type: list
+    required: false
+    description: "Conditions attached to an approved_with_conditions decision."
+    items:
+      type: string
+    example: ["Add currency conversion logic for EUR orders"]
+
+  timestamp:
+    type: string
+    required: false
+    description: "ISO-8601 decision timestamp."
+    example: "2026-03-26T14:00:00Z"
+
+  expiry:
+    type: string
+    required: false
+    description: "ISO-8601 approval expiry timestamp."
+    example: "2026-04-02T14:00:00Z"
+
+  superseded_by:
+    type: string
+    required: false
+    description: "Package ID of a newer version that supersedes this one."
+    example: ""
+
+  created_at:
+    type: string
+    required: true
+    description: "ISO-8601 timestamp when this package was created."
+    example: "2026-03-26T10:00:00Z"

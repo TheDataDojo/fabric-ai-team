@@ -50,6 +50,7 @@ fields:
       - read_only
       - profiling
       - documentation
+      - omg_approval
     example: "gold_fact_write"
 
   artifact_name:

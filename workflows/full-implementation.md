@@ -60,7 +60,7 @@ This workflow governs end-to-end Fabric implementation projects from initial req
 ## 5. State Progression
 
 ```
-received -> triaged -> planned -> [awaiting_approval] -> executing -> ready_for_delivery -> [awaiting_approval] -> delivered -> closed
+received -> triaged -> planned -> [awaiting_approval] -> [OMG Stage -1 if enabled -> awaiting_approval (OMG)] -> executing -> ready_for_delivery -> [awaiting_approval] -> delivered -> closed
 ```
 
 Typical state flow with decision points:
@@ -69,6 +69,7 @@ Typical state flow with decision points:
 2. **triaged -> planned**: Execution plan and dimensional model design created.
 3. **planned -> awaiting_approval**: G1 design review always requires operator approval.
 4. **awaiting_approval -> executing**: Operator approves design.
+4a. **[OMG Stage -1]**: If `onboarding_modeling_gate.enabled == true`, generate customer review package (mapping document, dimensional model, KPI catalog, star schema, approval package) and transition to `awaiting_approval` with reason `omg_review_pending`. Implementation blocked until OMG approval token exists. If OMG disabled (default), this step is skipped entirely. See `/workflows/onboarding-modeling-gate.md`.
 5. **executing**: Steps 5-10 execute. Dev environment auto-progresses; test/prod may pause at `awaiting_approval` on risk triggers.
 6. **executing -> ready_for_delivery**: G4 and G5 pass.
 7. **ready_for_delivery -> awaiting_approval**: Tier 3 delivery always requires operator approval.
@@ -160,6 +161,8 @@ All mandatory DoD items for `full-implementation` must be satisfied per `/polici
 | `/skills/quality-assurance-analyst.md` | Quality validation |
 | `/workflows/customer-onboarding.md` | Prerequisite if new customer |
 | `/workflows/project-setup.md` | Prerequisite if new project |
+| `/workflows/onboarding-modeling-gate.md` | Optional Stage -1 OMG workflow |
+| `/policies/onboarding-modeling-gate.md` | OMG policy — configuration, artifacts, governance |
 
 ---
 
@@ -167,4 +170,5 @@ All mandatory DoD items for `full-implementation` must be satisfied per `/polici
 
 | Version | Date | Change |
 |---------|------|--------|
+| 1.1.0 | 2026-03-26 | v3.3.3: Added optional Stage -1 Onboarding & Modeling Gate (OMG) |
 | 1.0.0 | 2026-03-24 | Initial release |

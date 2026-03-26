@@ -1,4 +1,4 @@
-# CLAUDE.md — AI Fabric Dev Team Operating System v3.3.2
+# CLAUDE.md — AI Fabric Dev Team Operating System v3.3.3
 
 > Root contract for all AI agent behaviour in this repository.
 > Detailed content lives in module files; this file is the authority of last resort.
@@ -154,6 +154,17 @@ Load modules on demand. Paths are relative to repository root.
 | 22 | `policies/surrogate-key-strategy.md` | Integer-based SK mandate, hash-for-detection-only, migration rules |
 | 23 | `policies/policy-traceability.md` | Structured decision traces, policy_ref + rule_ref + metadata_inputs |
 | 24 | `policies/execution-gating.md` | Hard approval-bound execution gating, non-bypassable guard, denial = hard stop |
+| 25 | `policies/onboarding-modeling-gate.md` | Optional pre-implementation OMG: mapping docs, dimensional models, KPI catalogs, approval packages |
+
+### v3.3.3 Extension — New Workflow Module
+
+| # | File | Covers |
+|---|---|---|
+| 1 | `workflows/onboarding-modeling-gate.md` | Optional Stage -1 OMG: artifact generation, customer review, approval blocking |
+
+### v3.3.3 Extension — New Schema Modules
+
+6 new schemas added to `schemas/`: `omg-config`, `omg-mapping-document`, `omg-dimensional-model`, `omg-kpi-catalog`, `omg-star-schema`, `omg-approval-package`.
 
 ### v3.3 Extension Pack — New Workflow Modules
 
@@ -313,6 +324,7 @@ The following capabilities affect all requests and are enforced system-wide:
 | **Mandatory Approval Gates** | Gold-layer modifications, fact table changes, and schema-altering transformations require explicit approval in ALL environments including dev. | `/policies/approval-matrix.md` Section 2.1 |
 | **Hard Execution Gating** | All high-impact operations require a valid approval token. Denial or missing approval terminates execution immediately (exit code 78). No silent continuation. Guard module (`lib_execution_guard.py`) imported by all notebooks; inherits from `SystemExit` and cannot be caught. | `/policies/execution-gating.md` |
 | **Full Metadata Coverage** | Every workflow step writes to at least one metadata domain. G5 validates completeness across all 14 domains. | `/policies/control-metadata-lakehouse.md` Section 8 |
+| **Onboarding & Modeling Gate (OMG)** | Optional Stage -1 pre-implementation gate. Disabled by default. When enabled, generates mapping documents, dimensional models, KPI catalogs, star schemas, and approval packages for customer review. Blocks implementation until approved. Integrates with hard execution gating. | `/policies/onboarding-modeling-gate.md` |
 
 ---
 
@@ -329,6 +341,8 @@ The following capabilities affect all requests and are enforced system-wide:
  8. Check change window           → verify no freeze period conflict
  9. Validate data contracts       → pre-Silver contract validation per data-contracts-and-drift.md Section 5.0
 10. Check clarification needs    → block or assume per mode and tier
+10a. Check OMG gate              → if onboarding_modeling_gate.enabled, execute Stage -1 per onboarding-modeling-gate.md
+10b. OMG approval check          → if OMG enabled, block until omg_approval_token exists (hard gate)
 11. Execute routed workflow      → build-notebook | build-pipeline | etc.
 12. Emit decision traces          → structured traces per policy-traceability.md for every decision
 13. Run quality gates             → G0 through G5 sequentially (including metadata completeness at G5)
@@ -372,8 +386,8 @@ Nested `CLAUDE.md` files are **optional, exceptional, and selective**.
 
 ## 16. REPOSITORY FILE COUNT
 
-**Total operational files: 159** (79 baseline v3.2.1 + 73 v3.3.1 extension files + 4 v3.3.2 refinement files + 3 v3.3.2 execution gating files).
+**Total operational files: 172** (79 baseline v3.2.1 + 73 v3.3.1 extension files + 4 v3.3.2 refinement files + 3 v3.3.2 execution gating files + 13 v3.3.3 OMG files).
 
 ---
 
-*End of root contract v3.3.2. All detailed behaviour is defined in the module files referenced above.*
+*End of root contract v3.3.3. All detailed behaviour is defined in the module files referenced above.*
