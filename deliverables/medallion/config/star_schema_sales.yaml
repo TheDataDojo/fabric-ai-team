@@ -1,0 +1,328 @@
+# =============================================================================
+# Star Schema Definition: Sales Star
+# =============================================================================
+# policy_ref: policies/surrogate-key-strategy.md (R1-R6)
+# policy_ref: policies/naming-standards.md
+# policy_ref: templates/models/starter_sales_star.yaml
+# =============================================================================
+
+schema_name: sales_star
+schema_version: "1.0.0"
+description: >
+  Retail / e-commerce sales star schema. Each fact row represents a single
+  line item on a sales order. Enables analysis by date, customer, product,
+  store, and salesperson. All surrogate keys are bigint per SK policy.
+
+gold_lakehouse: "lh_{customer}_gold"
+
+# ---------------------------------------------------------------------------
+# Fact Table
+# ---------------------------------------------------------------------------
+fact_table:
+  name: fact_sales
+  grain: "One row per sales transaction line item (order_id + line_item_id)"
+  grain_columns: ["order_id", "line_item_id"]
+  silver_source: "lh_{customer}_silver.sales_orders"
+
+  dimension_keys:
+    - name: date_key
+      data_type: int
+      references: dim_date.date_key
+      nullable: false
+      description: "Transaction date as YYYYMMDD integer (SK policy R6)"
+      lookup_transform: "cast(date_format(order_date, 'yyyyMMdd') as int)"
+      unknown_value: 19000101
+
+    - name: customer_key
+      data_type: bigint
+      references: dim_customer.customer_key
+      nullable: false
+      description: "Bigint surrogate FK to dim_customer (current version at time of sale)"
+      lookup_source_column: customer_id
+      unknown_value: -1
+
+    - name: product_key
+      data_type: bigint
+      references: dim_product.product_key
+      nullable: false
+      description: "Bigint surrogate FK to dim_product"
+      lookup_source_column: product_id
+      unknown_value: -1
+
+    - name: store_key
+      data_type: bigint
+      references: dim_store.store_key
+      nullable: false
+      description: "Bigint surrogate FK to dim_store"
+      lookup_source_column: store_id
+      unknown_value: -1
+
+    - name: employee_key
+      data_type: bigint
+      references: dim_employee.employee_key
+      nullable: true
+      description: "Bigint surrogate FK to dim_employee (nullable for online/self-service)"
+      lookup_source_column: employee_id
+      unknown_value: -1
+
+  # OPTIMISED: Only additive (source-captured) measures stored on the fact.
+  # Derived measures (net_amount, gross_amount) are computed in the semantic
+  # model via DAX to avoid double-storage and to keep the fact table narrow.
+  # See: deliverables/medallion/dax/sm_sales_derived_measures.dax
+  measures:
+    - name: quantity
+      data_type: int
+      nullable: false
+      aggregation: SUM
+      description: "Number of units sold on this line"
+
+    - name: unit_price
+      data_type: "decimal(18,4)"
+      nullable: false
+      aggregation: AVG
+      description: "Selling price per unit after negotiation, before discounts"
+
+    - name: discount_amount
+      data_type: "decimal(18,4)"
+      nullable: false
+      aggregation: SUM
+      description: "Total discount applied to this line item"
+      default_value: 0
+
+    - name: tax_amount
+      data_type: "decimal(18,4)"
+      nullable: false
+      aggregation: SUM
+      description: "Tax charged on the line item"
+      default_value: 0
+
+  # Derived measures — semantic model only, NOT materialised on fact
+  semantic_layer_measures:
+    - name: net_amount
+      formula_dax: "SUMX('fact_sales', 'fact_sales'[quantity] * 'fact_sales'[unit_price] - 'fact_sales'[discount_amount])"
+      description: "quantity * unit_price - discount_amount (DAX, not stored)"
+
+    - name: gross_amount
+      formula_dax: "[Net Amount] + SUM('fact_sales'[tax_amount])"
+      description: "net_amount + tax_amount (DAX, not stored)"
+
+  # Pre-aggregated views — replace materialised agg_ fact tables
+  # These live in gold as Delta views, NOT separate tables.
+  gold_views:
+    - name: vw_daily_sales_summary
+      grain: "date_key + store_key"
+      description: "Daily sales by store — replaces need for agg_daily_sales fact"
+      notebook: "nb_gold_views"
+
+    - name: vw_monthly_product_performance
+      grain: "year_month + product_key"
+      description: "Monthly product performance — replaces need for agg_monthly_product fact"
+      notebook: "nb_gold_views"
+
+    - name: vw_customer_rfm_snapshot
+      grain: "customer_key"
+      description: "RFM analysis snapshot — replaces need for agg_customer_rfm fact"
+      notebook: "nb_gold_views"
+
+  degenerate_dimensions:
+    - name: order_number
+      data_type: string
+      nullable: false
+      description: "Source order identifier for drill-through"
+
+    - name: line_number
+      data_type: int
+      nullable: false
+      description: "Line number within the order"
+
+  audit_columns:
+    - { name: "_loaded_datetime", data_type: "timestamp", description: "UTC load timestamp" }
+    - { name: "_source_system", data_type: "string", description: "Originating source system" }
+    - { name: "_load_batch_id", data_type: "string", description: "Pipeline run ID" }
+
+# ---------------------------------------------------------------------------
+# Dimension Tables
+# ---------------------------------------------------------------------------
+dimensions:
+
+  # ---- dim_date (conformed, generated) ----
+  - name: dim_date
+    scd_type: 0
+    surrogate_key: date_key
+    surrogate_key_type: int
+    surrogate_key_format: "YYYYMMDD"
+    natural_key: calendar_date
+    conformed: true
+    generated: true
+    grain: "one row per calendar day"
+    unknown_member:
+      date_key: 19000101
+      calendar_date: "1900-01-01"
+      day_name: "Unknown"
+    columns:
+      - { name: date_key, data_type: int, nullable: false, description: "Integer YYYYMMDD (SK policy R6)" }
+      - { name: calendar_date, data_type: date, nullable: false, description: "Actual date value" }
+      - { name: day_of_week, data_type: int, nullable: false, description: "1=Mon ... 7=Sun (ISO)" }
+      - { name: day_name, data_type: string, nullable: false, description: "Monday, Tuesday, etc." }
+      - { name: day_of_month, data_type: int, nullable: false }
+      - { name: day_of_year, data_type: int, nullable: false }
+      - { name: week_of_year, data_type: int, nullable: false, description: "ISO week number" }
+      - { name: month_number, data_type: int, nullable: false }
+      - { name: month_name, data_type: string, nullable: false }
+      - { name: month_short, data_type: string, nullable: false, description: "Jan, Feb, etc." }
+      - { name: quarter_number, data_type: int, nullable: false }
+      - { name: quarter_name, data_type: string, nullable: false, description: "Q1, Q2, Q3, Q4" }
+      - { name: year_number, data_type: int, nullable: false }
+      - { name: year_month, data_type: string, nullable: false, description: "2026-03" }
+      - { name: year_quarter, data_type: string, nullable: false, description: "2026-Q1" }
+      - { name: is_weekend, data_type: boolean, nullable: false }
+      - { name: is_holiday, data_type: boolean, nullable: false, description: "Populated from holiday calendar" }
+      - { name: fiscal_year, data_type: int, nullable: false, description: "Customer-specific fiscal year" }
+      - { name: fiscal_quarter, data_type: int, nullable: false }
+      - { name: fiscal_month, data_type: int, nullable: false }
+
+  # ---- dim_customer (conformed, SCD2) ----
+  - name: dim_customer
+    scd_type: 2
+    surrogate_key: customer_key
+    surrogate_key_type: bigint
+    natural_key: customer_id
+    conformed: true
+    grain: "one row per customer per version (SCD2)"
+    silver_source: "lh_{customer}_silver.customers_scd2"
+    scd_tracked_columns: [segment, region, city, state, country]
+    scd_overwrite_columns: [name, email]
+    unknown_member:
+      customer_key: -1
+      customer_id: "UNKNOWN"
+      name: "Unknown Customer"
+      _is_current: true
+    columns:
+      - { name: customer_key, data_type: bigint, nullable: false, description: "Bigint surrogate key (generated via row_number)" }
+      - { name: customer_id, data_type: string, nullable: false, description: "Natural key from CRM" }
+      - { name: name, data_type: string, nullable: false, description: "Full customer name" }
+      - { name: email, data_type: string, nullable: true, description: "Primary email" }
+      - { name: segment, data_type: string, nullable: false, description: "Market segment" }
+      - { name: region, data_type: string, nullable: false, description: "Sales region" }
+      - { name: city, data_type: string, nullable: false }
+      - { name: state, data_type: string, nullable: false }
+      - { name: country, data_type: string, nullable: false, description: "ISO 3166-1 alpha-2" }
+      - { name: created_date, data_type: date, nullable: true }
+      - { name: _valid_from_datetime, data_type: timestamp, nullable: false }
+      - { name: _valid_to_datetime, data_type: timestamp, nullable: false }
+      - { name: _is_current_flag, data_type: boolean, nullable: false }
+      - { name: _change_hash, data_type: string, nullable: false, description: "SHA-256 change detection only (NOT a key per SK policy R3/R4)" }
+      - { name: _loaded_datetime, data_type: timestamp, nullable: false }
+      - { name: _source_system, data_type: string, nullable: false }
+
+  # ---- dim_product (conformed, SCD1) ----
+  - name: dim_product
+    scd_type: 1
+    surrogate_key: product_key
+    surrogate_key_type: bigint
+    natural_key: product_id
+    conformed: true
+    grain: "one row per product SKU"
+    silver_source: "lh_{customer}_silver.products"
+    unknown_member:
+      product_key: -1
+      product_id: "UNKNOWN"
+      name: "Unknown Product"
+    columns:
+      - { name: product_key, data_type: bigint, nullable: false, description: "Bigint surrogate key" }
+      - { name: product_id, data_type: string, nullable: false, description: "Source SKU" }
+      - { name: name, data_type: string, nullable: false }
+      - { name: category, data_type: string, nullable: false }
+      - { name: subcategory, data_type: string, nullable: false }
+      - { name: brand, data_type: string, nullable: false }
+      - { name: unit_cost, data_type: "decimal(18,4)", nullable: true }
+      - { name: list_price, data_type: "decimal(18,4)", nullable: true }
+      - { name: status, data_type: string, nullable: false }
+      - { name: _loaded_datetime, data_type: timestamp, nullable: false }
+      - { name: _source_system, data_type: string, nullable: false }
+
+  # ---- dim_store (conformed, SCD1) ----
+  - name: dim_store
+    scd_type: 1
+    surrogate_key: store_key
+    surrogate_key_type: bigint
+    natural_key: store_id
+    conformed: true
+    grain: "one row per store location"
+    silver_source: "lh_{customer}_silver.stores"
+    unknown_member:
+      store_key: -1
+      store_id: "UNKNOWN"
+      store_name: "Unknown Store"
+    columns:
+      - { name: store_key, data_type: bigint, nullable: false, description: "Bigint surrogate key" }
+      - { name: store_id, data_type: string, nullable: false }
+      - { name: store_name, data_type: string, nullable: false }
+      - { name: store_type, data_type: string, nullable: false }
+      - { name: address, data_type: string, nullable: true }
+      - { name: city, data_type: string, nullable: false }
+      - { name: state, data_type: string, nullable: false }
+      - { name: country, data_type: string, nullable: false }
+      - { name: region, data_type: string, nullable: false }
+      - { name: open_date, data_type: date, nullable: true }
+      - { name: _loaded_datetime, data_type: timestamp, nullable: false }
+      - { name: _source_system, data_type: string, nullable: false }
+
+  # ---- dim_employee (non-conformed, SCD1) ----
+  - name: dim_employee
+    scd_type: 1
+    surrogate_key: employee_key
+    surrogate_key_type: bigint
+    natural_key: employee_id
+    conformed: false
+    grain: "one row per employee"
+    silver_source: "lh_{customer}_silver.employees"
+    unknown_member:
+      employee_key: -1
+      employee_id: "UNKNOWN"
+      name: "Unknown Employee"
+    columns:
+      - { name: employee_key, data_type: bigint, nullable: false, description: "Bigint surrogate key" }
+      - { name: employee_id, data_type: string, nullable: false }
+      - { name: name, data_type: string, nullable: false }
+      - { name: role, data_type: string, nullable: false }
+      - { name: department, data_type: string, nullable: false }
+      - { name: hire_date, data_type: date, nullable: true }
+      - { name: manager_id, data_type: string, nullable: true }
+      - { name: status, data_type: string, nullable: false }
+      - { name: _loaded_datetime, data_type: timestamp, nullable: false }
+      - { name: _source_system, data_type: string, nullable: false }
+
+# ---------------------------------------------------------------------------
+# Relationships
+# ---------------------------------------------------------------------------
+relationships:
+  - fact: fact_sales.date_key
+    dimension: dim_date.date_key
+    cardinality: "many-to-one"
+    required: true
+    filter_direction: "single"
+
+  - fact: fact_sales.customer_key
+    dimension: dim_customer.customer_key
+    cardinality: "many-to-one"
+    required: true
+    filter_direction: "single"
+
+  - fact: fact_sales.product_key
+    dimension: dim_product.product_key
+    cardinality: "many-to-one"
+    required: true
+    filter_direction: "single"
+
+  - fact: fact_sales.store_key
+    dimension: dim_store.store_key
+    cardinality: "many-to-one"
+    required: true
+    filter_direction: "single"
+
+  - fact: fact_sales.employee_key
+    dimension: dim_employee.employee_key
+    cardinality: "many-to-one"
+    required: false
+    filter_direction: "single"

@@ -43,6 +43,22 @@ The following operations require explicit operator approval in **all environment
 
 These gates override the default dev auto-progress behaviour. The agent MUST NOT auto-progress through these even in dev.
 
+### 2.2 Hard Execution Gating (v3.3.2 — Enforcement Binding)
+
+**Superseded behaviour:** Prior to v3.3.2, approval denial transitioned requests to `planned` state and allowed re-submission. This was advisory, not binding.
+
+**Current behaviour (mandatory):** Approval is now a **hard execution gate** per `policies/execution-gating.md`. When approval is denied or not present:
+
+1. Execution terminates **immediately** via `ExecutionGatedError` (exit code 78).
+2. No further steps, tool calls, or write operations are permitted.
+3. The system returns `Status: BLOCKED` with the denial reason.
+4. The operator must explicitly re-invoke the request with a valid `approval_token` where `decision = approved`.
+5. All notebooks enforce this via `lib_execution_guard.py` which is imported before any business logic.
+6. The guard inherits from `SystemExit` — it **cannot** be caught by `except Exception` handlers.
+7. Pipeline activities include explicit approval gate checks that fail the pipeline on missing/denied tokens.
+
+**No silent continuation.** If the operator selects "No", the system stops. Period.
+
 ---
 
 ## 3. Approval by Environment
@@ -57,9 +73,11 @@ These gates override the default dev auto-progress behaviour. The agent MUST NOT
 
 ### 3.2 Dev Environment Rules
 
-- The agent auto-progresses through all quality gates in dev.
-- Risk triggers are logged but do not gate execution.
+- The agent auto-progresses through quality gates in dev **EXCEPT** for operations listed in Section 2.1 (Mandatory Approval Gates).
+- Risk triggers are logged but do not gate execution for medium/low impact operations.
+- **Critical and high impact operations require approval even in dev** per `policies/execution-gating.md` Section 4.1.
 - All changes are still recorded in the execution journal.
+- All gate checks (allowed and blocked) are logged to `approval_gate_checks`.
 
 ### 3.3 Test Environment Rules
 

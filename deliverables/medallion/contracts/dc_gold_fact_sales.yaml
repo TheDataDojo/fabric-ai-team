@@ -1,0 +1,56 @@
+# Data Contract: Gold Fact Sales
+# policy_ref: policies/data-contracts-and-drift.md Section 5.0
+# policy_ref: policies/approval-matrix.md Section 2.1 (gold/fact = mandatory approval)
+
+contract_id: "DC-gold-fact-sales-001"
+entity_name: "fact_sales"
+layer: gold
+version: "1.0.0"
+status: active
+validation_point: pre_gold
+
+columns:
+  - { name: date_key, data_type: int, nullable: false, description: "FK to dim_date (YYYYMMDD)", constraints: "FK to dim_date.date_key" }
+  - { name: customer_key, data_type: bigint, nullable: false, description: "FK to dim_customer (bigint SK)", constraints: "FK to dim_customer.customer_key" }
+  - { name: product_key, data_type: bigint, nullable: false, description: "FK to dim_product (bigint SK)", constraints: "FK to dim_product.product_key" }
+  - { name: store_key, data_type: bigint, nullable: false, description: "FK to dim_store (bigint SK)", constraints: "FK to dim_store.store_key" }
+  - { name: employee_key, data_type: bigint, nullable: false, description: "FK to dim_employee (bigint SK, -1 for unknown)", constraints: "FK to dim_employee.employee_key" }
+  - { name: order_number, data_type: string, nullable: false, description: "Degenerate dimension: source order ID" }
+  - { name: line_number, data_type: int, nullable: false, description: "Degenerate dimension: line within order" }
+  - { name: quantity, data_type: int, nullable: false, description: "Units sold", constraints: "CHECK > 0" }
+  - { name: unit_price, data_type: "decimal(18,4)", nullable: false, description: "Price per unit" }
+  - { name: discount_amount, data_type: "decimal(18,4)", nullable: false, description: "Discount applied" }
+  - { name: tax_amount, data_type: "decimal(18,4)", nullable: false, description: "Tax charged" }
+  # OPTIMISED: net_amount and gross_amount removed from fact table.
+  # Computed in semantic model via DAX (sm_sales_derived_measures.dax).
+  # This reduces storage by ~16 bytes/row and eliminates recomputation risk.
+  - { name: _loaded_datetime, data_type: timestamp, nullable: false, description: "UTC load timestamp" }
+  - { name: _source_system, data_type: string, nullable: false, description: "Source system identifier" }
+  - { name: _load_batch_id, data_type: string, nullable: false, description: "Pipeline run ID" }
+
+volume_expectations:
+  expected_row_count: 5000000
+  growth_rate: "50000 rows/month"
+  freshness_sla: "24 hours"
+
+quality_expectations:
+  null_rate_threshold: 0.0
+  uniqueness_keys: ["order_number,line_number"]
+  referential_checks:
+    - "date_key references dim_date.date_key"
+    - "customer_key references dim_customer.customer_key"
+    - "product_key references dim_product.product_key"
+    - "store_key references dim_store.store_key"
+    - "employee_key references dim_employee.employee_key"
+
+failure_behavior:
+  additive_non_breaking: flag
+  modification_non_breaking: flag
+  modification_breaking: reject
+  destructive_breaking: reject
+  volume_out_of_range: reject
+
+signoff:
+  signed_by: "operator"
+  signed_at: "2026-03-25T00:00:00Z"
+  valid_until: "2027-03-25"

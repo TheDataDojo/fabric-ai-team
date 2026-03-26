@@ -1,0 +1,52 @@
+# Data Contract: Silver Sales Orders
+# policy_ref: policies/data-contracts-and-drift.md Section 5.0
+# policy_ref: schemas/data-contract.schema.yaml
+
+contract_id: "DC-silver-sales-orders-001"
+entity_name: "sales_orders"
+layer: silver
+version: "1.0.0"
+status: active
+validation_point: pre_silver
+
+columns:
+  - { name: order_id, data_type: string, nullable: false, description: "Order identifier", constraints: "composite PK with line_item_id" }
+  - { name: line_item_id, data_type: string, nullable: false, description: "Line item identifier", constraints: "composite PK with order_id" }
+  - { name: order_number, data_type: string, nullable: false, description: "Human-readable order number" }
+  - { name: line_number, data_type: int, nullable: false, description: "Line number within order" }
+  - { name: order_date, data_type: date, nullable: false, description: "Date the order was placed" }
+  - { name: customer_id, data_type: string, nullable: false, description: "FK to customers entity", constraints: "FK to customers_scd2.customer_id" }
+  - { name: product_id, data_type: string, nullable: false, description: "FK to products entity", constraints: "FK to products.product_id" }
+  - { name: store_id, data_type: string, nullable: false, description: "FK to stores entity", constraints: "FK to stores.store_id" }
+  - { name: employee_id, data_type: string, nullable: true, description: "FK to employees entity (nullable for online)" }
+  - { name: quantity, data_type: int, nullable: false, description: "Units sold", constraints: "CHECK > 0" }
+  - { name: unit_price, data_type: "decimal(18,4)", nullable: false, description: "Price per unit", constraints: "CHECK >= 0" }
+  - { name: discount_amount, data_type: "decimal(18,4)", nullable: false, description: "Discount applied", constraints: "CHECK >= 0" }
+  - { name: tax_amount, data_type: "decimal(18,4)", nullable: false, description: "Tax charged", constraints: "CHECK >= 0" }
+  # NOTE: net_amount and gross_amount are NOT contracted at silver layer.
+  # They are derived measures computed in the semantic model (DAX).
+
+volume_expectations:
+  expected_row_count: 5000000
+  growth_rate: "50000 rows/month"
+  freshness_sla: "24 hours"
+
+quality_expectations:
+  null_rate_threshold: 0.0
+  uniqueness_keys: ["order_id,line_item_id"]
+  referential_checks:
+    - "customer_id references customers_scd2.customer_id"
+    - "product_id references products.product_id"
+    - "store_id references stores.store_id"
+
+failure_behavior:
+  additive_non_breaking: flag
+  modification_non_breaking: flag
+  modification_breaking: reject
+  destructive_breaking: reject
+  volume_out_of_range: quarantine
+
+signoff:
+  signed_by: "operator"
+  signed_at: "2026-03-25T00:00:00Z"
+  valid_until: "2027-03-25"

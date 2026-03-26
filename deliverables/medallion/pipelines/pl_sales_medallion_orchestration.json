@@ -1,0 +1,394 @@
+{
+    "name": "pl_sales_medallion_orchestration",
+    "description": "Master orchestration pipeline with HARD APPROVAL GATING: Approval Gate → Contract validation → Silver transform (gated) → Gold Approval Gate → Gold dims + fact (gated) → Views. Execution terminates on denial.",
+    "policy_ref": [
+        "policies/naming-standards.md",
+        "policies/data-contracts-and-drift.md",
+        "policies/surrogate-key-strategy.md",
+        "policies/approval-matrix.md Section 2.1",
+        "policies/execution-gating.md"
+    ],
+    "parameters": {
+        "customer": { "type": "string", "description": "Customer identifier for lakehouse naming" },
+        "project_id": { "type": "string", "description": "Project identifier for control lakehouse" },
+        "environment": { "type": "string", "defaultValue": "dev", "description": "Target environment" },
+        "silver_approval_token": { "type": "string", "description": "Approval token for silver write operations. REQUIRED in test/prod." },
+        "gold_approval_token": { "type": "string", "description": "Approval token for gold write operations. REQUIRED in ALL environments." }
+    },
+    "variables": {
+        "bronze_lakehouse": "lh_@{pipeline().parameters.customer}_bronze",
+        "silver_lakehouse": "lh_@{pipeline().parameters.customer}_silver",
+        "gold_lakehouse": "lh_@{pipeline().parameters.customer}_gold",
+        "control_lakehouse": "lh_control_@{pipeline().parameters.project_id}",
+        "pipeline_run_id": "@{pipeline().RunId}",
+        "pipeline_start": "@{utcnow()}"
+    },
+    "activities": [
+
+        {
+            "name": "Stage_0_Silver_Approval_Gate",
+            "description": "HARD GATE: Verify silver write approval before any transformation. Pipeline FAILS if approval is denied or missing. policy_ref: policies/execution-gating.md",
+            "type": "IfCondition",
+            "dependsOn": [],
+            "typeProperties": {
+                "expression": "@not(empty(pipeline().parameters.silver_approval_token))",
+                "ifFalseActivities": [
+                    {
+                        "name": "Block_No_Silver_Token",
+                        "description": "HARD STOP: No silver approval token provided",
+                        "type": "Fail",
+                        "typeProperties": {
+                            "message": "EXECUTION BLOCKED | Status: BLOCKED | Reason: No silver_approval_token provided. Silver write operations require explicit approval. Re-invoke pipeline with silver_approval_token parameter set to a valid approval ID where decision = approved. | policy_ref: policies/execution-gating.md",
+                            "errorCode": "APPROVAL_GATE_BLOCKED"
+                        }
+                    }
+                ],
+                "ifTrueActivities": [
+                    {
+                        "name": "Silver_Approval_Verified",
+                        "description": "Silver approval token present — individual notebooks will validate against control metadata",
+                        "type": "SetVariable",
+                        "typeProperties": {
+                            "variableName": "pipeline_status",
+                            "value": "silver_approved"
+                        }
+                    }
+                ]
+            }
+        },
+
+        {
+            "name": "Stage_0b_Gold_Approval_Gate",
+            "description": "HARD GATE: Verify gold write approval before any gold operations. Pipeline FAILS if approval is denied or missing. policy_ref: policies/execution-gating.md",
+            "type": "IfCondition",
+            "dependsOn": [],
+            "typeProperties": {
+                "expression": "@not(empty(pipeline().parameters.gold_approval_token))",
+                "ifFalseActivities": [
+                    {
+                        "name": "Block_No_Gold_Token",
+                        "description": "HARD STOP: No gold approval token provided",
+                        "type": "Fail",
+                        "typeProperties": {
+                            "message": "EXECUTION BLOCKED | Status: BLOCKED | Reason: No gold_approval_token provided. Gold write operations require explicit approval in ALL environments including dev. Re-invoke pipeline with gold_approval_token parameter set to a valid approval ID where decision = approved. | policy_ref: policies/execution-gating.md",
+                            "errorCode": "APPROVAL_GATE_BLOCKED"
+                        }
+                    }
+                ],
+                "ifTrueActivities": [
+                    {
+                        "name": "Gold_Approval_Verified",
+                        "description": "Gold approval token present — individual notebooks will validate against control metadata",
+                        "type": "SetVariable",
+                        "typeProperties": {
+                            "variableName": "pipeline_status",
+                            "value": "gold_approved"
+                        }
+                    }
+                ]
+            }
+        },
+
+        {
+            "name": "Stage_1_Contract_Validation",
+            "description": "Validate all bronze entities against their data contracts before any transformation (read-only, low impact — no approval gate needed)",
+            "type": "ForEach",
+            "dependsOn": [
+                { "activity": "Stage_0_Silver_Approval_Gate", "dependencyConditions": ["Succeeded"] },
+                { "activity": "Stage_0b_Gold_Approval_Gate", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "isSequential": false,
+                "batchCount": 5,
+                "items": [
+                    { "entity_name": "sales_orders" },
+                    { "entity_name": "customers" },
+                    { "entity_name": "products" },
+                    { "entity_name": "stores" },
+                    { "entity_name": "employees" }
+                ],
+                "activities": [
+                    {
+                        "name": "Validate_Contract",
+                        "type": "Notebook",
+                        "typeProperties": {
+                            "notebook": "deliverables/medallion/notebooks/nb_silver_contract_validator",
+                            "parameters": {
+                                "bronze_lakehouse": "@{variables('bronze_lakehouse')}",
+                                "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                                "control_lakehouse": "@{variables('control_lakehouse')}",
+                                "entity_name": "@{item().entity_name}",
+                                "customer_id": "@{pipeline().parameters.customer}",
+                                "environment": "@{pipeline().parameters.environment}",
+                                "approval_token": "@{pipeline().parameters.silver_approval_token}"
+                            }
+                        }
+                    }
+                ]
+            }
+        },
+
+        {
+            "name": "Stage_2a_Silver_SCD2_Customers",
+            "description": "SCD2 processing for customer dimension (must complete before gold dim_customer)",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_1_Contract_Validation", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_silver_scd2_customers",
+                "parameters": {
+                    "bronze_lakehouse": "@{variables('bronze_lakehouse')}",
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "customer_id_param": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.silver_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_2b_Silver_Sales_Orders",
+            "description": "Silver transform for sales orders (fact staging)",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_1_Contract_Validation", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_silver_sales_transform",
+                "parameters": {
+                    "bronze_lakehouse": "@{variables('bronze_lakehouse')}",
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.silver_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_2c_Silver_Products",
+            "description": "Silver transform for products dimension",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_1_Contract_Validation", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_silver_transform_dimensions",
+                "parameters": {
+                    "bronze_lakehouse": "@{variables('bronze_lakehouse')}",
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "entity_name": "products",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.silver_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_2d_Silver_Stores",
+            "description": "Silver transform for stores dimension",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_1_Contract_Validation", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_silver_transform_dimensions",
+                "parameters": {
+                    "bronze_lakehouse": "@{variables('bronze_lakehouse')}",
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "entity_name": "stores",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.silver_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_2e_Silver_Employees",
+            "description": "Silver transform for employees dimension",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_1_Contract_Validation", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_silver_transform_dimensions",
+                "parameters": {
+                    "bronze_lakehouse": "@{variables('bronze_lakehouse')}",
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "entity_name": "employees",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.silver_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_3a_Gold_Dim_Date",
+            "description": "Generate conformed date dimension (no silver dependency)",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_1_Contract_Validation", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_gold_dim_date",
+                "parameters": {
+                    "gold_lakehouse": "@{variables('gold_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.gold_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_3b_Gold_Dim_Customer",
+            "description": "Build dim_customer from silver SCD2",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_2a_Silver_SCD2_Customers", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_gold_dim_builder",
+                "parameters": {
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "gold_lakehouse": "@{variables('gold_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "dim_name": "dim_customer",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.gold_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_3c_Gold_Dim_Product",
+            "description": "Build dim_product from silver",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_2c_Silver_Products", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_gold_dim_builder",
+                "parameters": {
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "gold_lakehouse": "@{variables('gold_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "dim_name": "dim_product",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.gold_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_3d_Gold_Dim_Store",
+            "description": "Build dim_store from silver",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_2d_Silver_Stores", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_gold_dim_builder",
+                "parameters": {
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "gold_lakehouse": "@{variables('gold_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "dim_name": "dim_store",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.gold_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_3e_Gold_Dim_Employee",
+            "description": "Build dim_employee from silver",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_2e_Silver_Employees", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_gold_dim_builder",
+                "parameters": {
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "gold_lakehouse": "@{variables('gold_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "dim_name": "dim_employee",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.gold_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_4_Gold_Fact_Sales",
+            "description": "Build fact_sales — requires ALL dimensions to be built first for SK lookups",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_2b_Silver_Sales_Orders", "dependencyConditions": ["Succeeded"] },
+                { "activity": "Stage_3a_Gold_Dim_Date", "dependencyConditions": ["Succeeded"] },
+                { "activity": "Stage_3b_Gold_Dim_Customer", "dependencyConditions": ["Succeeded"] },
+                { "activity": "Stage_3c_Gold_Dim_Product", "dependencyConditions": ["Succeeded"] },
+                { "activity": "Stage_3d_Gold_Dim_Store", "dependencyConditions": ["Succeeded"] },
+                { "activity": "Stage_3e_Gold_Dim_Employee", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_gold_fact_sales",
+                "parameters": {
+                    "silver_lakehouse": "@{variables('silver_lakehouse')}",
+                    "gold_lakehouse": "@{variables('gold_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.gold_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Stage_5_Gold_Views",
+            "description": "Create aggregate views on top of fact_sales — replaces separate agg_ fact tables",
+            "type": "Notebook",
+            "dependsOn": [
+                { "activity": "Stage_4_Gold_Fact_Sales", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "notebook": "deliverables/medallion/notebooks/nb_gold_views",
+                "parameters": {
+                    "gold_lakehouse": "@{variables('gold_lakehouse')}",
+                    "control_lakehouse": "@{variables('control_lakehouse')}",
+                    "customer_id": "@{pipeline().parameters.customer}",
+                    "environment": "@{pipeline().parameters.environment}",
+                    "approval_token": "@{pipeline().parameters.gold_approval_token}"
+                }
+            }
+        },
+
+        {
+            "name": "Log_Pipeline_Success",
+            "description": "Write pipeline completion to execution journal",
+            "type": "SetVariable",
+            "dependsOn": [
+                { "activity": "Stage_5_Gold_Views", "dependencyConditions": ["Succeeded"] }
+            ],
+            "typeProperties": {
+                "variableName": "pipeline_status",
+                "value": "succeeded"
+            }
+        }
+    ]
+}

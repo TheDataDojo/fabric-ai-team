@@ -1,0 +1,325 @@
+# =============================================================================
+# Entity Classification & Source-to-Target Mapping
+# =============================================================================
+# policy_ref: policies/naming-standards.md
+# policy_ref: policies/surrogate-key-strategy.md
+# policy_ref: policies/data-contracts-and-drift.md Section 5.0
+# =============================================================================
+
+classification_version: "1.0.0"
+created_at: "2026-03-25T00:00:00Z"
+
+# ---------------------------------------------------------------------------
+# Bronze Lakehouse Inventory
+# ---------------------------------------------------------------------------
+# All tables discovered in lh_{customer}_bronze. Each entry classifies the
+# source entity, assigns a target layer role, and declares the SCD strategy.
+# ---------------------------------------------------------------------------
+
+bronze_lakehouse: "lh_{customer}_bronze"
+silver_lakehouse: "lh_{customer}_silver"
+gold_lakehouse: "lh_{customer}_gold"
+control_lakehouse: "lh_control_{project_id}"
+
+# ---------------------------------------------------------------------------
+# Table Classification
+# ---------------------------------------------------------------------------
+# gold_role: fact | dimension | bridge | aggregate | excluded
+# scd_type: 0 (static) | 1 (overwrite) | 2 (versioned) | n/a (facts)
+# grain: natural grain of the entity at the silver layer
+# conformed: true if this dimension is shared across multiple stars
+# ---------------------------------------------------------------------------
+
+entities:
+
+  # ---- DIMENSION SOURCES ----
+
+  - bronze_table: "dbo_customers"
+    source_system: "crm"
+    source_schema: "dbo"
+    source_table: "customers"
+    entity_name: "customers"
+    gold_role: "dimension"
+    gold_target: "dim_customer"
+    scd_type: 2
+    scd_tracked_columns:
+      - segment
+      - region
+      - city
+      - state
+      - country
+    scd_overwrite_columns:
+      - name
+      - email
+    natural_key: ["customer_id"]
+    surrogate_key: "customer_key"
+    grain: "one row per customer (current + historical versions in silver)"
+    conformed: true
+    conformed_stars: ["sales_star", "returns_star", "support_star"]
+    silver_table: "customers_scd2"
+    silver_pattern: "scd2"
+    contract_id: "DC-silver-customers-001"
+    load_type: "incremental"
+    load_frequency: "daily"
+
+  - bronze_table: "dbo_products"
+    source_system: "erp"
+    source_schema: "dbo"
+    source_table: "products"
+    entity_name: "products"
+    gold_role: "dimension"
+    gold_target: "dim_product"
+    scd_type: 1
+    natural_key: ["product_id"]
+    surrogate_key: "product_key"
+    grain: "one row per product SKU"
+    conformed: true
+    conformed_stars: ["sales_star", "inventory_star"]
+    silver_table: "products"
+    silver_pattern: "transform"
+    contract_id: "DC-silver-products-001"
+    load_type: "full"
+    load_frequency: "daily"
+
+  - bronze_table: "dbo_stores"
+    source_system: "erp"
+    source_schema: "dbo"
+    source_table: "stores"
+    entity_name: "stores"
+    gold_role: "dimension"
+    gold_target: "dim_store"
+    scd_type: 1
+    natural_key: ["store_id"]
+    surrogate_key: "store_key"
+    grain: "one row per store location"
+    conformed: true
+    conformed_stars: ["sales_star", "inventory_star"]
+    silver_table: "stores"
+    silver_pattern: "transform"
+    contract_id: "DC-silver-stores-001"
+    load_type: "full"
+    load_frequency: "weekly"
+
+  - bronze_table: "dbo_employees"
+    source_system: "hr"
+    source_schema: "dbo"
+    source_table: "employees"
+    entity_name: "employees"
+    gold_role: "dimension"
+    gold_target: "dim_employee"
+    scd_type: 1
+    natural_key: ["employee_id"]
+    surrogate_key: "employee_key"
+    grain: "one row per employee"
+    conformed: false
+    silver_table: "employees"
+    silver_pattern: "transform"
+    contract_id: "DC-silver-employees-001"
+    load_type: "full"
+    load_frequency: "weekly"
+
+  # ---- FACT SOURCES ----
+
+  - bronze_table: "dbo_sales_orders"
+    source_system: "pos"
+    source_schema: "dbo"
+    source_table: "sales_orders"
+    entity_name: "sales_orders"
+    gold_role: "fact"
+    gold_target: "fact_sales"
+    scd_type: "n/a"
+    natural_key: ["order_id", "line_item_id"]
+    grain: "one row per order line item"
+    conformed: false
+    silver_table: "sales_orders"
+    silver_pattern: "transform"
+    contract_id: "DC-silver-sales-orders-001"
+    load_type: "incremental"
+    load_frequency: "daily"
+    dimension_lookups:
+      - natural_key_column: "customer_id"
+        dimension_table: "dim_customer"
+        surrogate_key_column: "customer_key"
+      - natural_key_column: "product_id"
+        dimension_table: "dim_product"
+        surrogate_key_column: "product_key"
+      - natural_key_column: "store_id"
+        dimension_table: "dim_store"
+        surrogate_key_column: "store_key"
+      - natural_key_column: "employee_id"
+        dimension_table: "dim_employee"
+        surrogate_key_column: "employee_key"
+      - natural_key_column: "order_date"
+        dimension_table: "dim_date"
+        surrogate_key_column: "date_key"
+        lookup_transform: "cast(date_format(order_date, 'yyyyMMdd') as int)"
+    # OPTIMISED: Only source-captured (additive) measures stored on fact.
+    # Derived measures (net_amount, gross_amount) computed in DAX semantic model.
+    measures:
+      - name: "quantity"
+        data_type: "int"
+        aggregation: "SUM"
+      - name: "unit_price"
+        data_type: "decimal(18,4)"
+        aggregation: "AVG"
+      - name: "discount_amount"
+        data_type: "decimal(18,4)"
+        aggregation: "SUM"
+      - name: "tax_amount"
+        data_type: "decimal(18,4)"
+        aggregation: "SUM"
+    semantic_layer_measures:
+      - name: "net_amount"
+        compute: "DAX"
+        formula: "SUMX('fact_sales', [quantity] * [unit_price] - [discount_amount])"
+      - name: "gross_amount"
+        compute: "DAX"
+        formula: "[Net Amount] + SUM('fact_sales'[tax_amount])"
+    degenerate_dimensions:
+      - "order_number"
+      - "line_number"
+
+  # ---- CONFORMED DATE (generated, not sourced from bronze) ----
+
+  - bronze_table: null
+    source_system: "generated"
+    entity_name: "date"
+    gold_role: "dimension"
+    gold_target: "dim_date"
+    scd_type: 0
+    natural_key: ["date_key"]
+    surrogate_key: "date_key"
+    grain: "one row per calendar day"
+    conformed: true
+    conformed_stars: ["sales_star", "inventory_star", "returns_star"]
+    silver_table: null
+    silver_pattern: "generated"
+    contract_id: null
+    note: "Generated via dim_date template; date_key is int YYYYMMDD per SK policy R6"
+
+# ---------------------------------------------------------------------------
+# Source-to-Target Column Mappings (per entity)
+# ---------------------------------------------------------------------------
+# Detailed column-level mappings. Silver inherits all bronze columns with
+# snake_case normalisation. Gold selects and renames per star schema spec.
+# ---------------------------------------------------------------------------
+
+column_mappings:
+
+  customers:
+    bronze_to_silver:
+      - { source: "CustomerID", target: "customer_id", transform: "as-is" }
+      - { source: "CustomerName", target: "name", transform: "trim + title_case" }
+      - { source: "Email", target: "email", transform: "lower" }
+      - { source: "Phone", target: "phone", transform: "as-is" }
+      - { source: "Address", target: "address", transform: "trim" }
+      - { source: "City", target: "city", transform: "trim + title_case" }
+      - { source: "State", target: "state", transform: "trim + title_case" }
+      - { source: "Country", target: "country", transform: "upper (ISO 3166-1 alpha-2)" }
+      - { source: "Segment", target: "segment", transform: "trim + title_case" }
+      - { source: "Region", target: "region", transform: "trim + title_case" }
+      - { source: "CreatedDate", target: "created_date", transform: "to_date" }
+    silver_to_gold:
+      - { source: "customer_id", target: "customer_id", role: "natural_key" }
+      - { source: "name", target: "name", role: "attribute" }
+      - { source: "email", target: "email", role: "attribute" }
+      - { source: "segment", target: "segment", role: "attribute (SCD2 tracked)" }
+      - { source: "region", target: "region", role: "attribute (SCD2 tracked)" }
+      - { source: "city", target: "city", role: "attribute (SCD2 tracked)" }
+      - { source: "state", target: "state", role: "attribute (SCD2 tracked)" }
+      - { source: "country", target: "country", role: "attribute (SCD2 tracked)" }
+      - { source: "created_date", target: "created_date", role: "attribute" }
+      - { source: null, target: "customer_key", role: "surrogate_key (bigint, generated)" }
+
+  products:
+    bronze_to_silver:
+      - { source: "ProductID", target: "product_id", transform: "as-is" }
+      - { source: "ProductName", target: "name", transform: "trim" }
+      - { source: "Category", target: "category", transform: "trim + title_case" }
+      - { source: "SubCategory", target: "subcategory", transform: "trim + title_case" }
+      - { source: "Brand", target: "brand", transform: "trim" }
+      - { source: "UnitCost", target: "unit_cost", transform: "cast decimal(18,4)" }
+      - { source: "ListPrice", target: "list_price", transform: "cast decimal(18,4)" }
+      - { source: "Status", target: "status", transform: "trim + title_case" }
+    silver_to_gold:
+      - { source: "product_id", target: "product_id", role: "natural_key" }
+      - { source: "name", target: "name", role: "attribute" }
+      - { source: "category", target: "category", role: "attribute" }
+      - { source: "subcategory", target: "subcategory", role: "attribute" }
+      - { source: "brand", target: "brand", role: "attribute" }
+      - { source: "unit_cost", target: "unit_cost", role: "attribute" }
+      - { source: "list_price", target: "list_price", role: "attribute" }
+      - { source: "status", target: "status", role: "attribute" }
+      - { source: null, target: "product_key", role: "surrogate_key (bigint, generated)" }
+
+  stores:
+    bronze_to_silver:
+      - { source: "StoreID", target: "store_id", transform: "as-is" }
+      - { source: "StoreName", target: "store_name", transform: "trim" }
+      - { source: "StoreType", target: "store_type", transform: "trim + title_case" }
+      - { source: "Address", target: "address", transform: "trim" }
+      - { source: "City", target: "city", transform: "trim + title_case" }
+      - { source: "State", target: "state", transform: "trim + title_case" }
+      - { source: "Country", target: "country", transform: "upper" }
+      - { source: "Region", target: "region", transform: "trim + title_case" }
+      - { source: "OpenDate", target: "open_date", transform: "to_date" }
+    silver_to_gold:
+      - { source: "store_id", target: "store_id", role: "natural_key" }
+      - { source: "store_name", target: "store_name", role: "attribute" }
+      - { source: "store_type", target: "store_type", role: "attribute" }
+      - { source: "address", target: "address", role: "attribute" }
+      - { source: "city", target: "city", role: "attribute" }
+      - { source: "state", target: "state", role: "attribute" }
+      - { source: "country", target: "country", role: "attribute" }
+      - { source: "region", target: "region", role: "attribute" }
+      - { source: "open_date", target: "open_date", role: "attribute" }
+      - { source: null, target: "store_key", role: "surrogate_key (bigint, generated)" }
+
+  employees:
+    bronze_to_silver:
+      - { source: "EmployeeID", target: "employee_id", transform: "as-is" }
+      - { source: "EmployeeName", target: "name", transform: "trim + title_case" }
+      - { source: "Role", target: "role", transform: "trim" }
+      - { source: "Department", target: "department", transform: "trim" }
+      - { source: "HireDate", target: "hire_date", transform: "to_date" }
+      - { source: "ManagerID", target: "manager_id", transform: "as-is" }
+      - { source: "Status", target: "status", transform: "trim + title_case" }
+    silver_to_gold:
+      - { source: "employee_id", target: "employee_id", role: "natural_key" }
+      - { source: "name", target: "name", role: "attribute" }
+      - { source: "role", target: "role", role: "attribute" }
+      - { source: "department", target: "department", role: "attribute" }
+      - { source: "hire_date", target: "hire_date", role: "attribute" }
+      - { source: "manager_id", target: "manager_id", role: "attribute" }
+      - { source: "status", target: "status", role: "attribute" }
+      - { source: null, target: "employee_key", role: "surrogate_key (bigint, generated)" }
+
+  sales_orders:
+    bronze_to_silver:
+      - { source: "OrderID", target: "order_id", transform: "as-is" }
+      - { source: "LineItemID", target: "line_item_id", transform: "as-is" }
+      - { source: "OrderNumber", target: "order_number", transform: "as-is" }
+      - { source: "LineNumber", target: "line_number", transform: "cast int" }
+      - { source: "OrderDate", target: "order_date", transform: "to_date" }
+      - { source: "CustomerID", target: "customer_id", transform: "as-is" }
+      - { source: "ProductID", target: "product_id", transform: "as-is" }
+      - { source: "StoreID", target: "store_id", transform: "as-is" }
+      - { source: "EmployeeID", target: "employee_id", transform: "as-is" }
+      - { source: "Quantity", target: "quantity", transform: "cast int" }
+      - { source: "UnitPrice", target: "unit_price", transform: "cast decimal(18,4)" }
+      - { source: "DiscountAmount", target: "discount_amount", transform: "cast decimal(18,4); coalesce 0" }
+      - { source: "TaxAmount", target: "tax_amount", transform: "cast decimal(18,4); coalesce 0" }
+    silver_to_gold:
+      - { source: "order_date", target: "date_key", role: "dimension_fk", transform: "date_format → YYYYMMDD int" }
+      - { source: "customer_id", target: "customer_key", role: "dimension_fk", transform: "SK lookup dim_customer" }
+      - { source: "product_id", target: "product_key", role: "dimension_fk", transform: "SK lookup dim_product" }
+      - { source: "store_id", target: "store_key", role: "dimension_fk", transform: "SK lookup dim_store" }
+      - { source: "employee_id", target: "employee_key", role: "dimension_fk", transform: "SK lookup dim_employee" }
+      - { source: "order_number", target: "order_number", role: "degenerate_dimension" }
+      - { source: "line_number", target: "line_number", role: "degenerate_dimension" }
+      - { source: "quantity", target: "quantity", role: "measure" }
+      - { source: "unit_price", target: "unit_price", role: "measure" }
+      - { source: "discount_amount", target: "discount_amount", role: "measure" }
+      - { source: "tax_amount", target: "tax_amount", role: "measure" }
+      # OPTIMISED: net_amount and gross_amount removed from fact.
+      # Computed in semantic model (DAX): sm_sales_derived_measures.dax

@@ -1,0 +1,49 @@
+# Data Contract: Silver Customers (SCD2)
+# policy_ref: policies/data-contracts-and-drift.md Section 5.0
+# policy_ref: schemas/data-contract.schema.yaml
+
+contract_id: "DC-silver-customers-001"
+entity_name: "customers_scd2"
+layer: silver
+version: "1.0.0"
+status: active
+validation_point: pre_silver
+
+columns:
+  - { name: customer_id, data_type: string, nullable: false, description: "Natural key from CRM system", constraints: "unique per _is_current=true" }
+  - { name: name, data_type: string, nullable: false, description: "Full customer name" }
+  - { name: email, data_type: string, nullable: true, description: "Primary email address" }
+  - { name: phone, data_type: string, nullable: true, description: "Phone number" }
+  - { name: address, data_type: string, nullable: true, description: "Street address" }
+  - { name: city, data_type: string, nullable: false, description: "City" }
+  - { name: state, data_type: string, nullable: false, description: "State or province" }
+  - { name: country, data_type: string, nullable: false, description: "ISO 3166-1 alpha-2 country code" }
+  - { name: segment, data_type: string, nullable: false, description: "Market segment" }
+  - { name: region, data_type: string, nullable: false, description: "Sales region" }
+  - { name: created_date, data_type: date, nullable: true, description: "Customer creation date" }
+  - { name: _valid_from, data_type: timestamp, nullable: false, description: "SCD2 version start" }
+  - { name: _valid_to, data_type: timestamp, nullable: false, description: "SCD2 version end (9999-12-31 if current)" }
+  - { name: _is_current, data_type: boolean, nullable: false, description: "Active version flag" }
+  - { name: _change_hash, data_type: string, nullable: false, description: "SHA-256 of tracked columns (change detection only, not a key)" }
+
+volume_expectations:
+  expected_row_count: 50000
+  growth_rate: "2000 rows/month"
+  freshness_sla: "24 hours"
+
+quality_expectations:
+  null_rate_threshold: 0.01
+  uniqueness_keys: ["customer_id + _is_current (where _is_current = true)"]
+  referential_checks: []
+
+failure_behavior:
+  additive_non_breaking: flag
+  modification_non_breaking: flag
+  modification_breaking: reject
+  destructive_breaking: reject
+  volume_out_of_range: quarantine
+
+signoff:
+  signed_by: "operator"
+  signed_at: "2026-03-25T00:00:00Z"
+  valid_until: "2027-03-25"

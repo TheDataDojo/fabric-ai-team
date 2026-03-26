@@ -1,0 +1,558 @@
+# =============================================================================
+# Control Metadata Lakehouse Registration
+# =============================================================================
+# Registers all medallion artifacts across the 14 mandatory metadata domains
+# per policies/control-metadata-lakehouse.md
+# =============================================================================
+
+control_lakehouse: "lh_control_{project_id}"
+registration_version: "1.0.0"
+registered_at: "2026-03-25T00:00:00Z"
+
+# ---------------------------------------------------------------------------
+# Domain 1: env_ — Environment Inventory
+# ---------------------------------------------------------------------------
+env_workspace_items:
+  - item_name: "lh_{customer}_bronze"
+    item_type: lakehouse
+    workspace: "ws_{customer}_{stage}"
+    purpose: "Raw ingestion landing zone"
+
+  - item_name: "lh_{customer}_silver"
+    item_type: lakehouse
+    workspace: "ws_{customer}_{stage}"
+    purpose: "Cleansed, conformed, and versioned data"
+
+  - item_name: "lh_{customer}_gold"
+    item_type: lakehouse
+    workspace: "ws_{customer}_{stage}"
+    purpose: "Star schema presentation layer"
+
+  - item_name: "lh_control_{project_id}"
+    item_type: lakehouse
+    workspace: "ws_{customer}_{stage}"
+    purpose: "Metadata, contracts, journals, lineage"
+
+# ---------------------------------------------------------------------------
+# Domain 2: src_ — Source Catalog
+# ---------------------------------------------------------------------------
+src_source_systems:
+  - source_system_id: "erp"
+    source_type: "SQL Server"
+    connection_method: "JDBC"
+    entities: ["products", "stores"]
+    refresh_cadence: "daily"
+
+  - source_system_id: "crm"
+    source_type: "SQL Server"
+    connection_method: "JDBC"
+    entities: ["customers"]
+    refresh_cadence: "daily"
+
+  - source_system_id: "hr"
+    source_type: "SQL Server"
+    connection_method: "JDBC"
+    entities: ["employees"]
+    refresh_cadence: "weekly"
+
+  - source_system_id: "pos"
+    source_type: "SQL Server"
+    connection_method: "JDBC"
+    entities: ["sales_orders"]
+    refresh_cadence: "daily"
+
+# ---------------------------------------------------------------------------
+# Domain 3: tgt_ — Target Catalog
+# ---------------------------------------------------------------------------
+tgt_target_definitions:
+  # Silver layer
+  - target_name: "sales_orders"
+    layer: silver
+    lakehouse: "lh_{customer}_silver"
+    table_type: "staging"
+    grain: "order_id + line_item_id"
+    load_pattern: "merge/upsert"
+
+  - target_name: "customers_scd2"
+    layer: silver
+    lakehouse: "lh_{customer}_silver"
+    table_type: "versioned_dimension"
+    grain: "customer_id + _valid_from"
+    load_pattern: "SCD2 merge"
+
+  - target_name: "products"
+    layer: silver
+    lakehouse: "lh_{customer}_silver"
+    table_type: "dimension"
+    grain: "product_id"
+    load_pattern: "merge/upsert"
+
+  - target_name: "stores"
+    layer: silver
+    lakehouse: "lh_{customer}_silver"
+    table_type: "dimension"
+    grain: "store_id"
+    load_pattern: "merge/upsert"
+
+  - target_name: "employees"
+    layer: silver
+    lakehouse: "lh_{customer}_silver"
+    table_type: "dimension"
+    grain: "employee_id"
+    load_pattern: "merge/upsert"
+
+  # Gold layer
+  - target_name: "dim_date"
+    layer: gold
+    lakehouse: "lh_{customer}_gold"
+    table_type: "conformed_dimension"
+    grain: "date_key (YYYYMMDD)"
+    load_pattern: "full overwrite (generated)"
+    surrogate_key: "date_key (int)"
+
+  - target_name: "dim_customer"
+    layer: gold
+    lakehouse: "lh_{customer}_gold"
+    table_type: "conformed_dimension"
+    grain: "customer_key (SCD2 versioned)"
+    load_pattern: "full overwrite from silver SCD2"
+    surrogate_key: "customer_key (bigint)"
+    scd_type: 2
+
+  - target_name: "dim_product"
+    layer: gold
+    lakehouse: "lh_{customer}_gold"
+    table_type: "conformed_dimension"
+    grain: "product_key"
+    load_pattern: "full overwrite"
+    surrogate_key: "product_key (bigint)"
+    scd_type: 1
+
+  - target_name: "dim_store"
+    layer: gold
+    lakehouse: "lh_{customer}_gold"
+    table_type: "conformed_dimension"
+    grain: "store_key"
+    load_pattern: "full overwrite"
+    surrogate_key: "store_key (bigint)"
+    scd_type: 1
+
+  - target_name: "dim_employee"
+    layer: gold
+    lakehouse: "lh_{customer}_gold"
+    table_type: "dimension"
+    grain: "employee_key"
+    load_pattern: "full overwrite"
+    surrogate_key: "employee_key (bigint)"
+    scd_type: 1
+
+  - target_name: "fact_sales"
+    layer: gold
+    lakehouse: "lh_{customer}_gold"
+    table_type: "fact"
+    grain: "order_id + line_item_id"
+    load_pattern: "full overwrite"
+    dimension_keys: ["date_key", "customer_key", "product_key", "store_key", "employee_key"]
+
+# ---------------------------------------------------------------------------
+# Domain 4: map_ — Source-to-Target Mappings
+# ---------------------------------------------------------------------------
+map_mappings:
+  - mapping_id: "MAP-001"
+    source: "pos.dbo.sales_orders"
+    target: "silver.sales_orders → gold.fact_sales"
+    mapping_file: "deliverables/medallion/config/entity_classification.yaml"
+    status: "active"
+
+  - mapping_id: "MAP-002"
+    source: "crm.dbo.customers"
+    target: "silver.customers_scd2 → gold.dim_customer"
+    mapping_file: "deliverables/medallion/config/entity_classification.yaml"
+    status: "active"
+
+  - mapping_id: "MAP-003"
+    source: "erp.dbo.products"
+    target: "silver.products → gold.dim_product"
+    mapping_file: "deliverables/medallion/config/entity_classification.yaml"
+    status: "active"
+
+  - mapping_id: "MAP-004"
+    source: "erp.dbo.stores"
+    target: "silver.stores → gold.dim_store"
+    mapping_file: "deliverables/medallion/config/entity_classification.yaml"
+    status: "active"
+
+  - mapping_id: "MAP-005"
+    source: "hr.dbo.employees"
+    target: "silver.employees → gold.dim_employee"
+    mapping_file: "deliverables/medallion/config/entity_classification.yaml"
+    status: "active"
+
+# ---------------------------------------------------------------------------
+# Domain 5: rule_biz_ — Business Rules
+# ---------------------------------------------------------------------------
+rule_biz_definitions:
+  - rule_id: "BIZ-001"
+    entity: "sales_orders"
+    rule: "quantity must be > 0; rows with quantity <= 0 are rejected"
+    layer: "silver"
+
+  - rule_id: "BIZ-002"
+    entity: "sales_orders"
+    rule: "net_amount = quantity * unit_price - discount_amount"
+    layer: "silver+gold"
+
+  - rule_id: "BIZ-003"
+    entity: "sales_orders"
+    rule: "gross_amount = net_amount + tax_amount"
+    layer: "silver+gold"
+
+  - rule_id: "BIZ-004"
+    entity: "customers"
+    rule: "country must be ISO 3166-1 alpha-2 uppercase"
+    layer: "silver"
+
+  - rule_id: "BIZ-005"
+    entity: "all_dimensions"
+    rule: "Unknown member row with surrogate key = -1 required in every gold dimension"
+    layer: "gold"
+    policy_ref: "policies/surrogate-key-strategy.md R5"
+
+# ---------------------------------------------------------------------------
+# Domain 6: rule_transform_ — Transformation Logic
+# ---------------------------------------------------------------------------
+rule_transform_definitions:
+  - transform_id: "TRX-001"
+    description: "Column name normalisation: CamelCase → snake_case"
+    applies_to: "all entities"
+    layer: "silver"
+
+  - transform_id: "TRX-002"
+    description: "Deduplication: keep latest per business key ordered by _ingested_at desc"
+    applies_to: "all entities"
+    layer: "silver"
+
+  - transform_id: "TRX-003"
+    description: "Null handling: strings → 'UNKNOWN', numerics → 0"
+    applies_to: "all entities"
+    layer: "silver"
+
+  - transform_id: "TRX-004"
+    description: "SCD2 change detection via SHA-256 hash on tracked columns"
+    applies_to: "customers"
+    layer: "silver"
+    policy_ref: "policies/surrogate-key-strategy.md R3"
+
+  - transform_id: "TRX-005"
+    description: "Surrogate key generation via row_number().over(Window.orderBy(natural_key)).cast('bigint')"
+    applies_to: "all gold dimensions"
+    layer: "gold"
+    policy_ref: "policies/surrogate-key-strategy.md R1, R2"
+
+  - transform_id: "TRX-006"
+    description: "date_key = cast(date_format(order_date, 'yyyyMMdd') as int)"
+    applies_to: "fact_sales"
+    layer: "gold"
+    policy_ref: "policies/surrogate-key-strategy.md R6"
+
+  - transform_id: "TRX-007"
+    description: "OPTIMISATION: net_amount and gross_amount removed from fact_sales and silver staging. Computed as DAX measures in semantic model to reduce storage and eliminate double-computation."
+    applies_to: "fact_sales"
+    layer: "semantic_model"
+    dax_file: "deliverables/medallion/dax/sm_sales_derived_measures.dax"
+
+  - transform_id: "TRX-008"
+    description: "OPTIMISATION: Aggregate views (vw_daily_sales_summary, vw_monthly_product_performance, vw_customer_rfm_snapshot, vw_employee_sales_summary) replace materialised agg_ fact tables. Zero-storage-cost, always current."
+    applies_to: "gold views"
+    layer: "gold"
+    notebook: "nb_gold_views"
+
+# ---------------------------------------------------------------------------
+# Domain 7: rule_dq_ — Data Quality Rules
+# ---------------------------------------------------------------------------
+rule_dq_definitions:
+  - dq_rule_id: "DQ-001"
+    description: "Pre-silver contract validation (schema, volume, nulls, uniqueness)"
+    notebook: "nb_silver_contract_validator"
+    applies_to: "all entities"
+    policy_ref: "policies/data-contracts-and-drift.md Section 5.0"
+
+  - dq_rule_id: "DQ-002"
+    description: "Grain validation: no duplicate rows at declared grain"
+    applies_to: "fact_sales"
+    layer: "gold"
+
+  - dq_rule_id: "DQ-003"
+    description: "Surrogate key uniqueness: count(distinct sk) == count(*)"
+    applies_to: "all gold dimensions"
+    layer: "gold"
+
+  - dq_rule_id: "DQ-004"
+    description: "Unknown member existence: exactly 1 row with sk = -1"
+    applies_to: "all gold dimensions"
+    layer: "gold"
+
+  - dq_rule_id: "DQ-005"
+    description: "Referential integrity spot-check: sample 100 SKs against dim"
+    applies_to: "fact_sales"
+    layer: "gold"
+
+  - dq_rule_id: "DQ-006"
+    description: "EXECUTION GATING: Every write notebook imports lib_execution_guard.py and calls guard.enforce() before business logic. Gate check must return ALLOWED or execution terminates with exit code 78."
+    applies_to: "all write notebooks"
+    layer: "all"
+    policy_ref: "policies/execution-gating.md"
+
+  - dq_rule_id: "DQ-007"
+    description: "Approval token presence: critical/high impact operations MUST have approval_token parameter set to a valid, non-expired approval ID with decision=approved"
+    applies_to: "gold notebooks, silver SCD2 notebook"
+    layer: "silver+gold"
+    policy_ref: "policies/execution-gating.md Section 4"
+
+# ---------------------------------------------------------------------------
+# Domain 8: lineage_ — Lineage Graph
+# ---------------------------------------------------------------------------
+lineage_dependencies:
+  - source: "bronze.dbo_sales_orders"
+    target: "silver.sales_orders"
+    notebook: "nb_silver_sales_transform"
+
+  - source: "bronze.dbo_customers"
+    target: "silver.customers_scd2"
+    notebook: "nb_silver_scd2_customers"
+
+  - source: "bronze.dbo_products"
+    target: "silver.products"
+    notebook: "nb_silver_transform_dimensions (entity=products)"
+
+  - source: "bronze.dbo_stores"
+    target: "silver.stores"
+    notebook: "nb_silver_transform_dimensions (entity=stores)"
+
+  - source: "bronze.dbo_employees"
+    target: "silver.employees"
+    notebook: "nb_silver_transform_dimensions (entity=employees)"
+
+  - source: "silver.customers_scd2"
+    target: "gold.dim_customer"
+    notebook: "nb_gold_dim_builder (dim=dim_customer)"
+
+  - source: "silver.products"
+    target: "gold.dim_product"
+    notebook: "nb_gold_dim_builder (dim=dim_product)"
+
+  - source: "silver.stores"
+    target: "gold.dim_store"
+    notebook: "nb_gold_dim_builder (dim=dim_store)"
+
+  - source: "silver.employees"
+    target: "gold.dim_employee"
+    notebook: "nb_gold_dim_builder (dim=dim_employee)"
+
+  - source: "generated"
+    target: "gold.dim_date"
+    notebook: "nb_gold_dim_date"
+
+  - source: ["silver.sales_orders", "gold.dim_date", "gold.dim_customer", "gold.dim_product", "gold.dim_store", "gold.dim_employee"]
+    target: "gold.fact_sales"
+    notebook: "nb_gold_fact_sales"
+
+  - source: ["gold.fact_sales", "gold.dim_date", "gold.dim_store"]
+    target: "gold.vw_daily_sales_summary (view)"
+    notebook: "nb_gold_views"
+
+  - source: ["gold.fact_sales", "gold.dim_date", "gold.dim_product"]
+    target: "gold.vw_monthly_product_performance (view)"
+    notebook: "nb_gold_views"
+
+  - source: ["gold.fact_sales", "gold.dim_date", "gold.dim_customer"]
+    target: "gold.vw_customer_rfm_snapshot (view)"
+    notebook: "nb_gold_views"
+
+  - source: ["gold.fact_sales", "gold.dim_date", "gold.dim_employee"]
+    target: "gold.vw_employee_sales_summary (view)"
+    notebook: "nb_gold_views"
+
+# ---------------------------------------------------------------------------
+# Domain 9: journal_ — Execution Journal
+# ---------------------------------------------------------------------------
+# Written at runtime by each notebook to: journal_execution_log
+# Schema: run_id, artifact_name, artifact_type, customer_id, environment,
+#         start_timestamp, end_timestamp, status, input_parameters,
+#         output_summary, error_message, policy_references
+
+# ---------------------------------------------------------------------------
+# Domain 10: approval_ — Approval Records
+# ---------------------------------------------------------------------------
+approval_requirements:
+  - artifact: "gold.dim_*"
+    environment: "all"
+    approval_required: true
+    policy_ref: "policies/approval-matrix.md Section 2.1"
+
+  - artifact: "gold.fact_sales"
+    environment: "all"
+    approval_required: true
+    policy_ref: "policies/approval-matrix.md Section 2.1"
+
+# ---------------------------------------------------------------------------
+# Domain 11: ai_ — AI Decision Records
+# ---------------------------------------------------------------------------
+ai_decisions:
+  - decision_id: "AI-DEC-001"
+    category: "AI-Preferred"
+    description: "Table classification (fact vs dimension) based on entity analysis"
+    confidence: 0.95
+    grounding: "entity_classification.yaml"
+
+  - decision_id: "AI-DEC-002"
+    category: "AI-Preferred"
+    description: "SCD type assignment per entity characteristics"
+    confidence: 0.92
+    grounding: "templates/models/scd_strategy_matrix.yaml"
+
+  - decision_id: "AI-DEC-003"
+    category: "Deterministic"
+    description: "Surrogate key generation strategy (bigint via row_number)"
+    confidence: 1.0
+    grounding: "policies/surrogate-key-strategy.md"
+
+# ---------------------------------------------------------------------------
+# Domain 12: registry_ — Pattern Registry
+# ---------------------------------------------------------------------------
+registry_patterns_used:
+  - pattern: "bronze_full_ingest"
+    template: "templates/notebooks/nb_bronze_ingest_full.py"
+  - pattern: "silver_transform"
+    template: "templates/notebooks/nb_silver_transform.py"
+  - pattern: "silver_scd2"
+    template: "templates/notebooks/nb_silver_scd2.py"
+  - pattern: "gold_dim_build"
+    template: "templates/notebooks/nb_gold_dim_build.py"
+  - pattern: "gold_fact_build"
+    template: "templates/notebooks/nb_gold_fact_build.py"
+  - pattern: "master_orchestration"
+    template: "templates/pipelines/pl_master_orchestration.json"
+
+# ---------------------------------------------------------------------------
+# Domain 13: knowledge_ — Knowledge Refresh
+# ---------------------------------------------------------------------------
+# No refresh events at initial registration. Populated post-delivery.
+
+# ---------------------------------------------------------------------------
+# Domain 14: artifact_ — Generated Artifact Inventory
+# ---------------------------------------------------------------------------
+artifact_inventory:
+  # Config
+  - artifact_id: "ART-001"
+    name: "entity_classification.yaml"
+    type: "config"
+    path: "deliverables/medallion/config/entity_classification.yaml"
+    description: "Bronze table classification and S2T mapping"
+
+  - artifact_id: "ART-002"
+    name: "star_schema_sales.yaml"
+    type: "schema"
+    path: "deliverables/medallion/config/star_schema_sales.yaml"
+    description: "Sales star schema definition (fact + 5 dims)"
+
+  # Contracts
+  - artifact_id: "ART-003"
+    name: "dc_silver_customers.yaml"
+    type: "contract"
+    path: "deliverables/medallion/contracts/dc_silver_customers.yaml"
+
+  - artifact_id: "ART-004"
+    name: "dc_silver_sales_orders.yaml"
+    type: "contract"
+    path: "deliverables/medallion/contracts/dc_silver_sales_orders.yaml"
+
+  - artifact_id: "ART-005"
+    name: "dc_silver_products.yaml"
+    type: "contract"
+    path: "deliverables/medallion/contracts/dc_silver_products.yaml"
+
+  - artifact_id: "ART-006"
+    name: "dc_gold_fact_sales.yaml"
+    type: "contract"
+    path: "deliverables/medallion/contracts/dc_gold_fact_sales.yaml"
+
+  # Notebooks
+  - artifact_id: "ART-007"
+    name: "nb_silver_contract_validator.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_silver_contract_validator.py"
+
+  - artifact_id: "ART-008"
+    name: "nb_silver_sales_transform.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_silver_sales_transform.py"
+
+  - artifact_id: "ART-009"
+    name: "nb_silver_scd2_customers.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_silver_scd2_customers.py"
+
+  - artifact_id: "ART-010"
+    name: "nb_silver_transform_dimensions.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_silver_transform_dimensions.py"
+
+  - artifact_id: "ART-011"
+    name: "nb_gold_dim_builder.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_gold_dim_builder.py"
+
+  - artifact_id: "ART-012"
+    name: "nb_gold_dim_date.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_gold_dim_date.py"
+
+  - artifact_id: "ART-013"
+    name: "nb_gold_fact_sales.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_gold_fact_sales.py"
+
+  # Pipeline
+  - artifact_id: "ART-014"
+    name: "pl_sales_medallion_orchestration.json"
+    type: "pipeline"
+    path: "deliverables/medallion/pipelines/pl_sales_medallion_orchestration.json"
+
+  # Metadata
+  - artifact_id: "ART-015"
+    name: "control_registration.yaml"
+    type: "metadata"
+    path: "deliverables/medallion/metadata/control_registration.yaml"
+
+  # v1.1 optimisation artifacts
+  - artifact_id: "ART-016"
+    name: "sm_sales_derived_measures.dax"
+    type: "dax"
+    path: "deliverables/medallion/dax/sm_sales_derived_measures.dax"
+    description: "DAX measures replacing materialised net_amount/gross_amount + KPIs"
+
+  - artifact_id: "ART-017"
+    name: "nb_gold_views.py"
+    type: "notebook"
+    path: "deliverables/medallion/notebooks/nb_gold_views.py"
+    description: "4 aggregate views replacing separate agg_ fact tables"
+
+  # v3.3.2 execution gating artifacts
+  - artifact_id: "ART-018"
+    name: "execution-gating.md"
+    type: "policy"
+    path: "policies/execution-gating.md"
+    description: "Hard approval-bound execution gating policy — non-negotiable system constraint"
+
+  - artifact_id: "ART-019"
+    name: "lib_execution_guard.py"
+    type: "module"
+    path: "deliverables/medallion/notebooks/lib_execution_guard.py"
+    description: "Reusable guard module imported by all write notebooks. Terminates on denial via SystemExit."
+
+  - artifact_id: "ART-020"
+    name: "execution-gate.schema.yaml"
+    type: "schema"
+    path: "schemas/execution-gate.schema.yaml"
+    description: "Gate check audit record schema for approval_gate_checks table"

@@ -1,0 +1,41 @@
+# Data Contract: Silver Products
+# policy_ref: policies/data-contracts-and-drift.md Section 5.0
+
+contract_id: "DC-silver-products-001"
+entity_name: "products"
+layer: silver
+version: "1.0.0"
+status: active
+validation_point: pre_silver
+
+columns:
+  - { name: product_id, data_type: string, nullable: false, description: "Source SKU", constraints: "unique" }
+  - { name: name, data_type: string, nullable: false, description: "Product display name" }
+  - { name: category, data_type: string, nullable: false, description: "Top-level category" }
+  - { name: subcategory, data_type: string, nullable: false, description: "Second-level category" }
+  - { name: brand, data_type: string, nullable: false, description: "Brand or manufacturer" }
+  - { name: unit_cost, data_type: "decimal(18,4)", nullable: true, description: "Standard cost" }
+  - { name: list_price, data_type: "decimal(18,4)", nullable: true, description: "List price" }
+  - { name: status, data_type: string, nullable: false, description: "Active, Discontinued, or Pending" }
+
+volume_expectations:
+  expected_row_count: 10000
+  growth_rate: "200 rows/month"
+  freshness_sla: "24 hours"
+
+quality_expectations:
+  null_rate_threshold: 0.01
+  uniqueness_keys: ["product_id"]
+  referential_checks: []
+
+failure_behavior:
+  additive_non_breaking: flag
+  modification_non_breaking: flag
+  modification_breaking: reject
+  destructive_breaking: reject
+  volume_out_of_range: quarantine
+
+signoff:
+  signed_by: "operator"
+  signed_at: "2026-03-25T00:00:00Z"
+  valid_until: "2027-03-25"

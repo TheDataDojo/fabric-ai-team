@@ -1,0 +1,119 @@
+// ============================================================================
+// DERIVED MEASURES — Semantic Model: sm_{customer}_sales
+// ============================================================================
+// These measures replace materialised columns that were removed from
+// fact_sales during gold layer optimisation. Computing them in DAX keeps
+// the fact table narrow (4 additive measures) while still exposing the
+// full analytical surface to report consumers.
+//
+// policy_ref: policies/surrogate-key-strategy.md
+// policy_ref: deliverables/medallion/config/star_schema_sales.yaml
+// ============================================================================
+
+// ---------------------------------------------------------------------------
+// Core derived measures (previously on fact_sales)
+// ---------------------------------------------------------------------------
+
+// Net Amount — line-level revenue after discount
+// Replaces the materialised net_amount column on fact_sales.
+Net Amount =
+    SUMX(
+        'fact_sales',
+        'fact_sales'[quantity] * 'fact_sales'[unit_price]
+            - 'fact_sales'[discount_amount]
+    )
+
+// Gross Amount — line-level revenue including tax
+// Replaces the materialised gross_amount column on fact_sales.
+Gross Amount =
+    [Net Amount] + SUM( 'fact_sales'[tax_amount] )
+
+// ---------------------------------------------------------------------------
+// Revenue & cost measures (standard KPIs)
+// ---------------------------------------------------------------------------
+
+// Total Revenue — same as Net Amount (alias for business users)
+Total Revenue = [Net Amount]
+
+// Total Discount
+Total Discount = SUM( 'fact_sales'[discount_amount] )
+
+// Total Tax
+Total Tax = SUM( 'fact_sales'[tax_amount] )
+
+// Total Quantity Sold
+Total Quantity = SUM( 'fact_sales'[quantity] )
+
+// Average Unit Price (weighted by quantity would use AVERAGEX; this is simple AVG)
+Avg Unit Price =
+    DIVIDE(
+        SUMX( 'fact_sales', 'fact_sales'[quantity] * 'fact_sales'[unit_price] ),
+        SUM( 'fact_sales'[quantity] )
+    )
+
+// ---------------------------------------------------------------------------
+// Order-level measures
+// ---------------------------------------------------------------------------
+
+// Distinct Order Count (via degenerate dimension)
+Order Count =
+    DISTINCTCOUNT( 'fact_sales'[order_number] )
+
+// Average Order Value
+Average Order Value =
+    DIVIDE( [Net Amount], [Order Count] )
+
+// Average Items Per Order
+Avg Items Per Order =
+    DIVIDE( [Total Quantity], [Order Count] )
+
+// ---------------------------------------------------------------------------
+// Discount analysis
+// ---------------------------------------------------------------------------
+
+// Discount Rate — discount as a share of gross revenue
+Discount Rate =
+    DIVIDE(
+        [Total Discount],
+        SUMX( 'fact_sales', 'fact_sales'[quantity] * 'fact_sales'[unit_price] )
+    )
+
+// Effective Tax Rate
+Effective Tax Rate =
+    DIVIDE( [Total Tax], [Net Amount] )
+
+// ---------------------------------------------------------------------------
+// Customer-level measures (uses dim_customer relationship)
+// ---------------------------------------------------------------------------
+
+// Active Customer Count
+Active Customer Count =
+    DISTINCTCOUNT( 'fact_sales'[customer_key] )
+
+// Revenue Per Customer
+Revenue Per Customer =
+    DIVIDE( [Net Amount], [Active Customer Count] )
+
+// ---------------------------------------------------------------------------
+// Product-level measures (uses dim_product relationship)
+// ---------------------------------------------------------------------------
+
+// Active Product Count (products with sales in context)
+Active Product Count =
+    DISTINCTCOUNT( 'fact_sales'[product_key] )
+
+// Revenue Per Product
+Revenue Per Product =
+    DIVIDE( [Net Amount], [Active Product Count] )
+
+// ---------------------------------------------------------------------------
+// Store-level measures
+// ---------------------------------------------------------------------------
+
+// Active Store Count
+Active Store Count =
+    DISTINCTCOUNT( 'fact_sales'[store_key] )
+
+// Revenue Per Store
+Revenue Per Store =
+    DIVIDE( [Net Amount], [Active Store Count] )

@@ -153,6 +153,7 @@ Load modules on demand. Paths are relative to repository root.
 | 21 | `policies/capability-maturity-matrix.md` | Four maturity levels (M1–M4), assessment criteria |
 | 22 | `policies/surrogate-key-strategy.md` | Integer-based SK mandate, hash-for-detection-only, migration rules |
 | 23 | `policies/policy-traceability.md` | Structured decision traces, policy_ref + rule_ref + metadata_inputs |
+| 24 | `policies/execution-gating.md` | Hard approval-bound execution gating, non-bypassable guard, denial = hard stop |
 
 ### v3.3 Extension Pack — New Workflow Modules
 
@@ -172,6 +173,12 @@ Load modules on demand. Paths are relative to repository root.
 ### v3.3.2 Refinement — New Schema Modules
 
 2 new schemas added to `schemas/`: `contract-validation-result`, `decision-trace`.
+
+### v3.3.2 Refinement — Execution Gating
+
+1 new policy: `policies/execution-gating.md`.
+1 new schema: `schemas/execution-gate.schema.yaml`.
+1 new module: `deliverables/medallion/notebooks/lib_execution_guard.py`.
 
 ---
 
@@ -304,6 +311,7 @@ The following capabilities affect all requests and are enforced system-wide:
 | **Data Contract Enforcement** | Mandatory pre-Silver contract validation with reject/quarantine/flag failure behaviours. Contracts versioned and stored in metadata. | `/policies/data-contracts-and-drift.md` Section 5.0 |
 | **Policy Traceability** | All decisions must include `policy_ref`, `rule_ref`, and `metadata_inputs`. Free-text justifications rejected at G5. | `/policies/policy-traceability.md` |
 | **Mandatory Approval Gates** | Gold-layer modifications, fact table changes, and schema-altering transformations require explicit approval in ALL environments including dev. | `/policies/approval-matrix.md` Section 2.1 |
+| **Hard Execution Gating** | All high-impact operations require a valid approval token. Denial or missing approval terminates execution immediately (exit code 78). No silent continuation. Guard module (`lib_execution_guard.py`) imported by all notebooks; inherits from `SystemExit` and cannot be caught. | `/policies/execution-gating.md` |
 | **Full Metadata Coverage** | Every workflow step writes to at least one metadata domain. G5 validates completeness across all 14 domains. | `/policies/control-metadata-lakehouse.md` Section 8 |
 
 ---
@@ -364,7 +372,7 @@ Nested `CLAUDE.md` files are **optional, exceptional, and selective**.
 
 ## 16. REPOSITORY FILE COUNT
 
-**Total operational files: 156** (79 baseline v3.2.1 + 73 v3.3.1 extension files + 4 v3.3.2 refinement files).
+**Total operational files: 159** (79 baseline v3.2.1 + 73 v3.3.1 extension files + 4 v3.3.2 refinement files + 3 v3.3.2 execution gating files).
 
 ---
 

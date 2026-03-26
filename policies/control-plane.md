@@ -50,9 +50,15 @@ External systems or operators may use alternate terminology. The agent must map 
 | on_hold | `blocked` |
 | new | `received` |
 | approved | `executing` or `ready_for_delivery` (context-dependent) |
-| rejected | `planned` (per denial handling in approval matrix) |
+| rejected | `blocked` (per hard execution gating — denial is a HARD STOP, not a return to planned) |
 
 The agent must never store or report an external term as a state. Always use the canonical form.
+
+> **v3.3.2 ENFORCEMENT NOTE:** The mapping of "rejected" has changed from
+> `planned` to `blocked`. Under hard execution gating (`policies/execution-gating.md`),
+> a denial terminates execution immediately. The request enters `blocked` state
+> with reason `approval_denied`. It does NOT return to `planned` for re-work.
+> The operator must re-invoke with a new, valid approval token.
 
 ---
 
@@ -75,9 +81,10 @@ The agent must never store or report an external term as a state. Always use the
 | `planned` | `executing` | G1 passes (auto-approved in dev) | Design approved |
 | `planned` | `waiting_for_context` | Design requires clarification | Missing information |
 | `planned` | `cancelled` | Operator cancels | Explicit cancellation |
-| `awaiting_approval` | `executing` | Approval granted | Operator approves |
-| `awaiting_approval` | `planned` | Approval denied | Operator denies with reason |
+| `awaiting_approval` | `executing` | Approval granted (valid token, decision=approved) | Operator approves |
+| `awaiting_approval` | `blocked` | **Approval denied — HARD STOP** | Operator denies → `ExecutionGatedError` raised → exit code 78 |
 | `awaiting_approval` | `blocked` | Approval timeout exceeded | Escalation threshold reached |
+| `awaiting_approval` | `blocked` | Approval token missing or expired | Guard enforcement per `policies/execution-gating.md` |
 | `awaiting_approval` | `cancelled` | Operator cancels | Explicit cancellation |
 | `executing` | `awaiting_approval` | Risk trigger fires at G2/G4/G5 | Approval required |
 | `executing` | `qa_failed` | G3 data validation fails | Validation failure |

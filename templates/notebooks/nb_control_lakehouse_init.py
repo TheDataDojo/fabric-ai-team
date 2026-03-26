@@ -90,14 +90,37 @@ DOMAIN_TABLES = {
         StructField("transitioned_at", TimestampType(), False),
         StructField("reason", StringType(), True),
     ]),
+    # Expanded per policies/execution-gating.md — full approval record for hard gating
     "approval_record": StructType([
-        StructField("approval_id", StringType(), False),
-        StructField("request_id", StringType(), False),
-        StructField("environment", StringType(), False),
-        StructField("approver", StringType(), False),
-        StructField("decision", StringType(), False),
-        StructField("decided_at", TimestampType(), True),
-        StructField("comments", StringType(), True),
+        StructField("approval_id", StringType(), False),       # Token ID (apv-{request_id}-{seq})
+        StructField("request_id", StringType(), False),        # Parent request
+        StructField("gate", StringType(), True),               # G0-G5 or "execution"
+        StructField("environment", StringType(), False),       # dev, test, prod
+        StructField("operation", StringType(), True),          # Operation being approved
+        StructField("impact_level", StringType(), True),       # critical, high, medium, low
+        StructField("risk_triggers", StringType(), True),      # JSON array of risk triggers
+        StructField("decision", StringType(), False),          # approved, denied, pending, approved_with_conditions
+        StructField("approver", StringType(), False),          # Identity of approver
+        StructField("requested_at", TimestampType(), True),    # When approval was requested
+        StructField("decided_at", TimestampType(), True),      # When decision was made
+        StructField("expiry", TimestampType(), True),          # When approval expires
+        StructField("denial_reason", StringType(), True),      # Reason for denial
+        StructField("conditions", StringType(), True),         # JSON array of conditions
+        StructField("comments", StringType(), True),           # Additional context
+    ]),
+    # Gate check audit log per policies/execution-gating.md Section 9
+    "approval_gate_checks": StructType([
+        StructField("gate_check_id", StringType(), False),     # gc-{uuid}
+        StructField("approval_token", StringType(), False),    # Token evaluated or "NONE"
+        StructField("operation", StringType(), False),         # Operation being gated
+        StructField("artifact_name", StringType(), False),     # Notebook or pipeline activity
+        StructField("environment", StringType(), False),       # Target environment
+        StructField("customer_id", StringType(), True),        # Customer scope
+        StructField("impact_level", StringType(), False),      # critical, high, medium, low
+        StructField("approval_state", StringType(), False),    # ALLOWED, BLOCKED
+        StructField("enforcement_result", StringType(), False),# allowed, blocked
+        StructField("checked_at", TimestampType(), False),     # UTC check timestamp
+        StructField("error_message", StringType(), True),      # Block reason
     ]),
     "clarification_log": StructType([
         StructField("clarification_id", StringType(), False),
