@@ -278,19 +278,33 @@ OMG artifacts are validated at a pre-G1 checkpoint:
 
 ## 7. METADATA INTEGRATION
 
-OMG artifacts are registered in the control metadata lakehouse across these domains:
+OMG artifacts are registered in the control metadata lakehouse across **all 14 domains**.
+No partial coverage is permitted — every domain must receive at least one write during OMG execution.
 
-| Domain | Table Prefix | OMG Data Written |
-|---|---|---|
-| Source-to-Target Mappings | `map_` | OMG mapping document records |
-| Target Catalog | `tgt_` | Dimensional model table definitions |
-| Business Rules | `rule_biz_` | KPI definitions and business rules |
-| Lineage and Dependency | `lineage_` | Source→target lineage from mappings |
-| Approvals | `approval_` | OMG approval package records |
-| Generated Artifact Registry | `artifact_` | All OMG artifact files with versions and hashes |
-| AI Decision Records | `ai_` | Decisions made during OMG artifact generation |
+| # | Domain | Table Prefix | OMG Data Written |
+|---|---|---|---|
+| 1 | Environment & Inventory | `env_` | Workspace items targeted by OMG (lakehouses, control LH, workspace references) |
+| 2 | Source Catalog | `src_` | Source system entities and columns discovered during mapping document generation |
+| 3 | Target Catalog | `tgt_` | Dimensional model table definitions (facts, dimensions, conformed dimensions) |
+| 4 | Source-to-Target Mappings | `map_` | OMG mapping document records (column-level S2T) |
+| 5 | Business Rules | `rule_biz_` | KPI definitions and business rules from KPI catalog |
+| 6 | Transformation Rules | `rule_transform_` | Preliminary transformation logic extracted from mapping document `transformation_logic` fields |
+| 7 | Data Quality Rules | `rule_dq_` | Preliminary DQ rules derived from mapping constraints (`validation_rule`, null handling, grain checks) |
+| 8 | Lineage and Dependency | `lineage_` | Source→target lineage edges from mapping document and star schema relationships |
+| 9 | Request and Run Journals | `journal_` | OMG execution log (config check, artifact generation steps, validation results, state transitions) |
+| 10 | Approvals and Release Evidence | `approval_` | OMG approval package records and gate decisions |
+| 11 | AI Decision Records | `ai_` | Decisions made during OMG artifact generation (table classification, SCD assignment, reuse decisions) |
+| 12 | Model and Pattern Registry Refs | `registry_` | OMG templates and patterns consumed during artifact generation |
+| 13 | Standards Refresh and Knowledge | `knowledge_` | Initial knowledge baseline: source analysis findings, modeling assumptions, design rationale |
+| 14 | Generated Artifact Registry | `artifact_` | All OMG artifact files with versions and hashes |
 
-### 7.1 Linkage to Downstream Metadata
+### 7.1 Domain Coverage Enforcement
+
+OMG metadata registration is validated as a completeness check before transitioning to
+`awaiting_approval`. All 14 domains must contain at least one OMG-sourced record.
+Missing domain coverage blocks the OMG package from being submitted for review.
+
+### 7.2 Linkage to Downstream Metadata
 
 OMG metadata links to:
 - **Data contracts** — mapping documents seed pre-Silver contract definitions.
@@ -298,6 +312,11 @@ OMG metadata links to:
 - **KPI catalog** — KPI records feed the semantic model builder's measure list.
 - **Approval records** — OMG approval links to downstream execution approval tokens.
 - **Customer/request context** — OMG package is recorded in the request journal.
+- **Source catalog** — source entities feed environment scout and contract validation.
+- **Transformation rules** — preliminary transforms seed notebook builder logic.
+- **DQ rules** — preliminary quality checks seed data validator configuration.
+- **Pattern registry** — consumed templates establish traceability for generated artifacts.
+- **Knowledge baseline** — modeling assumptions and rationale feed post-delivery learning.
 
 ---
 
@@ -363,7 +382,7 @@ Approved OMG artifacts are reusable for:
 | `policies/execution-gating.md` | OMG adds `omg_approval` operation type; reuses hard gating |
 | `policies/approval-matrix.md` | OMG approval follows existing approval authority chain |
 | `policies/control-plane.md` | Uses existing `awaiting_approval` state; no new states |
-| `policies/control-metadata-lakehouse.md` | OMG writes to 7 of 14 metadata domains |
+| `policies/control-metadata-lakehouse.md` | OMG writes to all 14 metadata domains |
 | `policies/data-contracts-and-drift.md` | OMG mappings seed data contract definitions |
 | `policies/surrogate-key-strategy.md` | Dimensional model enforces integer SK mandate |
 | `policies/policy-traceability.md` | All OMG decisions include policy_ref + rule_ref traces |

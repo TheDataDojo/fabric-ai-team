@@ -48,15 +48,15 @@ If `onboarding_modeling_gate.enabled == false` or absent, this workflow is **not
 
 | Step | Capability | Activity | Metadata Writes |
 |------|-----------|----------|-----------------|
-| -1.1 | `orchestrator` | Check OMG configuration; skip if disabled | `journal_` (config check logged) |
-| -1.2 | `orchestrator` | Load existing approved OMG artifacts for reuse | `registry_` (reuse references) |
+| -1.1 | `orchestrator` | Check OMG configuration; skip if disabled. Log config snapshot. | `journal_` (config check logged), `env_` (workspace item inventory snapshot) |
+| -1.2 | `orchestrator` | Load existing approved OMG artifacts for reuse; record consumed patterns and templates | `registry_` (reuse references, consumed OMG templates), `knowledge_` (prior modeling decisions loaded as baseline) |
 | -1.3 | `dimensional-modeler` | Generate dimensional model: facts, dimensions, conformed dims, grain, relationships, SK strategy, unknown member handling | `tgt_` (target catalog), `ai_` (design decisions), `lineage_` (dependency graph) |
-| -1.4 | `source-data-analyst` | Generate mapping document based on `source_layer` config. If `bronze`: Bronze→Silver + Silver→Gold + Source→Gold view. If `silver`: Silver→Gold only. | `map_` (mapping records), `lineage_` (mapping edges) |
+| -1.4 | `source-data-analyst` | Generate mapping document based on `source_layer` config. If `bronze`: Bronze→Silver + Silver→Gold + Source→Gold view. If `silver`: Silver→Gold only. Register source entities. | `map_` (mapping records), `lineage_` (mapping edges), `src_` (source entities and columns), `rule_transform_` (preliminary transformation logic from mapping `transformation_logic` fields) |
 | -1.5 | `semantic-model-builder` | Generate KPI / measures catalog from dimensional model and business requirements | `rule_biz_` (KPI definitions), `ai_` (KPI derivation decisions) |
-| -1.6 | `dimensional-modeler` | Generate star schema representation: ERD (Mermaid), table inventory, relationship matrix, conformed dimension map | `artifact_` (schema diagram), `lineage_` (relationship edges) |
-| -1.7 | `orchestrator` | Assemble approval package: bundle all artifacts, compute hashes, version package | `approval_` (package record), `artifact_` (package registry entry) |
+| -1.6 | `dimensional-modeler` | Generate star schema representation: ERD (Mermaid), table inventory, relationship matrix, conformed dimension map. Derive preliminary DQ rules from constraints. | `artifact_` (schema diagram), `lineage_` (relationship edges), `rule_dq_` (preliminary DQ rules: grain checks, null handling, validation rules from mappings) |
+| -1.7 | `orchestrator` | Assemble approval package: bundle all artifacts, compute hashes, version package. Record modeling rationale. | `approval_` (package record), `artifact_` (package registry entry), `knowledge_` (modeling assumptions and design rationale) |
 | -1.8 | `orchestrator` | Validate OMG artifacts against schemas (pre-G1 quality check) | `journal_` (validation results) |
-| -1.9 | `orchestrator` | Register all artifacts in control metadata lakehouse | All 7 target domains per policy Section 7 |
+| -1.9 | `orchestrator` | Register all artifacts in control metadata lakehouse. Validate all 14 domains have coverage. | All 14 domains per policy Section 7 — no partial coverage permitted |
 | -1.10 | `orchestrator` | Transition to `awaiting_approval` with reason `omg_review_pending`; block until approved | `journal_` (status change), `approval_` (approval request) |
 
 ---

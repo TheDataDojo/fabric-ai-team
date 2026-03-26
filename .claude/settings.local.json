@@ -11,7 +11,9 @@
       "Bash(done)",
       "Bash(find 'C:\\\\Users\\\\blobemba\\\\OneDrive - The Data Dojo\\\\Intellicia\\\\Claude\\\\Fabric-AI-Dev-team' -name *.md -path */workflows/*)",
       "Bash(xargs -0 grep -l \"sha2\\\\|SHA-256\")",
-      "Bash(grep -r approval '/c/Users/blobemba/OneDrive - The Data Dojo/Intellicia/Claude/Fabric-AI-Dev-team' --include=*.py)"
+      "Bash(grep -r approval '/c/Users/blobemba/OneDrive - The Data Dojo/Intellicia/Claude/Fabric-AI-Dev-team' --include=*.py)",
+      "Bash(xargs grep:*)",
+      "Bash(grep -r \"metadata_domain\\\\|metadata\\\\.domain\\\\|domain.*coverage\\\\|14.*domain\" 'C:\\\\Users\\\\blobemba\\\\OneDrive - The Data Dojo\\\\Intellicia\\\\Claude\\\\Fabric-AI-Dev-team' --include=*.py --include=*.yaml --include=*.md)"
     ]
   }
 }

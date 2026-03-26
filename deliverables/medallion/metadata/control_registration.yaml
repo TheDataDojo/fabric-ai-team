@@ -33,6 +33,13 @@ env_workspace_items:
     workspace: "ws_{customer}_{stage}"
     purpose: "Metadata, contracts, journals, lineage"
 
+  # OMG writes: workspace items targeted by OMG stage
+  - item_name: "omg_workspace_snapshot"
+    item_type: omg_inventory
+    workspace: "ws_{customer}_{stage}"
+    purpose: "OMG Stage -1 workspace item inventory — lakehouses and targets discovered during modeling gate"
+    omg_source: true
+
 # ---------------------------------------------------------------------------
 # Domain 2: src_ — Source Catalog
 # ---------------------------------------------------------------------------
@@ -60,6 +67,14 @@ src_source_systems:
     connection_method: "JDBC"
     entities: ["sales_orders"]
     refresh_cadence: "daily"
+
+  # OMG writes: source entities discovered during mapping document generation
+  # Populated at Step -1.4 when source_layer analysis extracts entity/column metadata
+  # omg_source_entities:
+  #   - source_system_id: "{system_id}"
+  #     entities: ["{entity_list}"]
+  #     columns_profiled: true
+  #     omg_source: true
 
 # ---------------------------------------------------------------------------
 # Domain 3: tgt_ — Target Catalog
@@ -267,6 +282,15 @@ rule_transform_definitions:
     layer: "gold"
     notebook: "nb_gold_views"
 
+  # OMG writes: preliminary transformation rules extracted from mapping document
+  # Populated at Step -1.4 from mapping transformation_logic fields
+  # omg_preliminary_transforms:
+  #   - transform_id: "OMG-TRX-{seq}"
+  #     description: "Preliminary transform from OMG mapping document"
+  #     source: "omg_mapping_document"
+  #     status: "preliminary"
+  #     omg_source: true
+
 # ---------------------------------------------------------------------------
 # Domain 7: rule_dq_ — Data Quality Rules
 # ---------------------------------------------------------------------------
@@ -308,6 +332,15 @@ rule_dq_definitions:
     applies_to: "gold notebooks, silver SCD2 notebook"
     layer: "silver+gold"
     policy_ref: "policies/execution-gating.md Section 4"
+
+  # OMG writes: preliminary DQ rules derived from mapping constraints
+  # Populated at Step -1.6 from mapping validation_rule, null handling, and grain checks
+  # omg_preliminary_dq_rules:
+  #   - dq_rule_id: "OMG-DQ-{seq}"
+  #     description: "Preliminary DQ rule from OMG mapping/star schema constraints"
+  #     source: "omg_mapping_document | omg_star_schema"
+  #     status: "preliminary"
+  #     omg_source: true
 
 # ---------------------------------------------------------------------------
 # Domain 8: lineage_ — Lineage Graph
@@ -381,6 +414,21 @@ lineage_dependencies:
 #         start_timestamp, end_timestamp, status, input_parameters,
 #         output_summary, error_message, policy_references
 
+# OMG writes: execution journal for OMG Stage -1
+# Populated at Steps -1.1 (config check), -1.8 (validation), -1.10 (state transition)
+journal_omg_entries:
+  - journal_type: "omg_execution"
+    description: "OMG Stage -1 execution log: config check, artifact generation, schema validation, approval submission"
+    entries:
+      - step: "-1.1"
+        activity: "OMG configuration check"
+      - step: "-1.8"
+        activity: "OMG artifact schema validation"
+      - step: "-1.9"
+        activity: "Metadata domain coverage validation (all 14 domains)"
+      - step: "-1.10"
+        activity: "State transition to awaiting_approval (omg_review_pending)"
+
 # ---------------------------------------------------------------------------
 # Domain 10: approval_ — Approval Records
 # ---------------------------------------------------------------------------
@@ -434,10 +482,45 @@ registry_patterns_used:
   - pattern: "master_orchestration"
     template: "templates/pipelines/pl_master_orchestration.json"
 
+  # OMG writes: templates and patterns consumed during OMG artifact generation
+  # Populated at Step -1.2 (reuse load) and Steps -1.3 through -1.7 (generation)
+  - pattern: "omg_mapping_document"
+    template: "templates/docs/omg_mapping_document_template.md"
+    omg_source: true
+  - pattern: "omg_dimensional_model"
+    template: "templates/docs/omg_dimensional_model_template.md"
+    omg_source: true
+  - pattern: "omg_kpi_catalog"
+    template: "templates/docs/omg_kpi_catalog_template.md"
+    omg_source: true
+  - pattern: "omg_star_schema"
+    template: "templates/docs/omg_star_schema_template.md"
+    omg_source: true
+  - pattern: "omg_approval_package"
+    template: "templates/docs/omg_approval_package_template.md"
+    omg_source: true
+  - pattern: "omg_review_gate"
+    template: "templates/validation/gate_omg_review.md"
+    omg_source: true
+
 # ---------------------------------------------------------------------------
 # Domain 13: knowledge_ — Knowledge Refresh
 # ---------------------------------------------------------------------------
 # No refresh events at initial registration. Populated post-delivery.
+
+# OMG writes: initial knowledge baseline from OMG modeling stage
+# Populated at Step -1.2 (prior decisions loaded) and Step -1.7 (design rationale recorded)
+knowledge_omg_baseline:
+  - knowledge_type: "omg_modeling_baseline"
+    description: "Initial knowledge captured during OMG Stage -1: source analysis findings, dimensional modeling assumptions, SCD type rationale, grain decisions, conformed dimension choices, unknown member strategies"
+    capture_points:
+      - "Source entity classification rationale"
+      - "SCD type assignment justification per entity"
+      - "Grain definition decisions and trade-offs"
+      - "Conformed dimension scope and governance decisions"
+      - "Unknown member handling strategy rationale"
+      - "KPI derivation logic and business owner sign-off context"
+    omg_source: true
 
 # ---------------------------------------------------------------------------
 # Domain 14: artifact_ — Generated Artifact Inventory

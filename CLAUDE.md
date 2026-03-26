@@ -324,7 +324,7 @@ The following capabilities affect all requests and are enforced system-wide:
 | **Mandatory Approval Gates** | Gold-layer modifications, fact table changes, and schema-altering transformations require explicit approval in ALL environments including dev. | `/policies/approval-matrix.md` Section 2.1 |
 | **Hard Execution Gating** | All high-impact operations require a valid approval token. Denial or missing approval terminates execution immediately (exit code 78). No silent continuation. Guard module (`lib_execution_guard.py`) imported by all notebooks; inherits from `SystemExit` and cannot be caught. | `/policies/execution-gating.md` |
 | **Full Metadata Coverage** | Every workflow step writes to at least one metadata domain. G5 validates completeness across all 14 domains. | `/policies/control-metadata-lakehouse.md` Section 8 |
-| **Onboarding & Modeling Gate (OMG)** | Optional Stage -1 pre-implementation gate. Disabled by default. When enabled, generates mapping documents, dimensional models, KPI catalogs, star schemas, and approval packages for customer review. Blocks implementation until approved. Integrates with hard execution gating. | `/policies/onboarding-modeling-gate.md` |
+| **Onboarding & Modeling Gate (OMG)** | Optional Stage -1 pre-implementation gate. Disabled by default. When enabled, generates mapping documents, dimensional models, KPI catalogs, star schemas, and approval packages for customer review. Blocks implementation until approved. Integrates with hard execution gating. Writes to all 14 metadata domains — no partial coverage permitted. | `/policies/onboarding-modeling-gate.md` |
 
 ---
 
